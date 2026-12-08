@@ -91,6 +91,7 @@ export default function RequirementCard({
                 <option value="CONFIRMED">CONFIRMED</option>
                 <option value="UNCLEAR">UNCLEAR</option>
                 <option value="MISSING">MISSING</option>
+                <option value="EXCLUDED">EXCLUDED</option>
               </select>
             </div>
           </div>
@@ -168,6 +169,20 @@ export default function RequirementCard({
                 </span>
               )}
 
+              {item.status === 'EXCLUDED' && item.verified && (
+                <span className="inline-flex items-center gap-1 rounded-md bg-slate-200 px-2 py-0.5 text-xs font-medium text-slate-800 dark:bg-slate-700 dark:text-slate-200">
+                  <ShieldCheck className="h-3 w-3" aria-hidden="true" />
+                  Exclusion Verified
+                </span>
+              )}
+
+              {item.needsReview && (
+                <span className="inline-flex items-center gap-1 rounded-md bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-900 dark:bg-amber-950/70 dark:text-amber-200">
+                  <ShieldAlert className="h-3 w-3" aria-hidden="true" />
+                  Needs Human Review
+                </span>
+              )}
+
               {item.truthGuardFailed && (
                 <span className="inline-flex items-center gap-1 rounded-md bg-rose-100 px-2 py-0.5 text-xs font-medium text-rose-800 dark:bg-rose-950/70 dark:text-rose-300">
                   <ShieldAlert className="h-3 w-3" aria-hidden="true" />
@@ -210,6 +225,19 @@ export default function RequirementCard({
             </p>
           )}
 
+          {item.secondPassFlag && (
+            <p className="mt-1 text-xs font-medium text-amber-800 dark:text-amber-300">
+              Second-pass flag: {item.secondPassFlag}
+            </p>
+          )}
+
+          {item.origin === 'reply-loop' && item.replyQuote && (
+            <div className="mt-3 rounded-lg border border-cyan-200 bg-cyan-50/70 px-2.5 py-1.5 text-xs text-cyan-900 dark:border-cyan-800 dark:bg-cyan-950/40 dark:text-cyan-200">
+              <span className="font-semibold">Verified against client reply:</span>{' '}
+              &ldquo;{item.replyQuote}&rdquo;
+            </div>
+          )}
+
           {item.quote ? (
             <div className="mt-3">
               <button
@@ -228,6 +256,11 @@ export default function RequirementCard({
                   {hasEvidenceCoords ? ` (chars ${item.start}–${item.end})` : ''}
                 </span>
               </button>
+              {item.evidenceSentence && item.evidenceSentence !== item.quote && (
+                <p className="mt-1.5 text-[11px] text-slate-500 dark:text-slate-400">
+                  Context: &ldquo;{item.evidenceSentence}&rdquo;
+                </p>
+              )}
             </div>
           ) : (
             <p className="mt-2.5 text-xs font-semibold text-rose-700 dark:text-rose-400">

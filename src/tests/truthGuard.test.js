@@ -30,7 +30,7 @@ describe('Truth Guard', () => {
 
     const result = runTruthGuard(original, items);
     expect(result.warnings).toHaveLength(0);
-    expect(result.stats).toEqual({ checked: 2, passed: 2, downgraded: 0 });
+    expect(result.stats).toEqual({ checked: 2, passed: 2, downgraded: 0, needsReview: 0 });
     expect(result.items.every((i) => i.status === 'CONFIRMED' && i.verified === true)).toBe(true);
   });
 
@@ -88,7 +88,7 @@ describe('Truth Guard', () => {
     ];
 
     const result = runTruthGuard(original, items);
-    expect(result.stats).toEqual({ checked: 3, passed: 1, downgraded: 2 });
+    expect(result.stats).toEqual({ checked: 3, passed: 1, downgraded: 2, needsReview: 2 });
     expect(result.warnings).toHaveLength(2);
 
     const valid = result.items.find((i) => i.id === 'valid-1');

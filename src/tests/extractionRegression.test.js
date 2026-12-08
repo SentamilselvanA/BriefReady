@@ -34,7 +34,9 @@ describe('Extraction & Classification Regression Suite', () => {
     expect(confirmedValues).toContain('Add / remove items from cart');
     expect(confirmedValues).toContain('Search and filtering');
     expect(confirmedValues).toContain('Place orders');
-    expect(confirmedValues).toContain('Excluded: Chat / messaging');
+    expect(analysis.requirements.filter((r) => r.status === 'EXCLUDED').map((r) => r.value)).toContain(
+      'Excluded: Chat / messaging'
+    );
     expect(confirmedValues.some((v) => v.includes('Budget (approximate)') && v.includes('around ₹50,000'))).toBe(true);
     expect(confirmedValues.some((v) => v.startsWith('Client responsibility:') && v.includes('provide product images'))).toBe(true);
 
@@ -69,6 +71,9 @@ describe('Extraction & Classification Regression Suite', () => {
 
     const confirmed = analysis.requirements.filter((r) => r.status === 'CONFIRMED');
     const values = confirmed.map((c) => c.value);
+    const excludedValues = analysis.requirements
+      .filter((r) => r.status === 'EXCLUDED')
+      .map((r) => r.value);
 
     expect(values).toContain('Management system');
     expect(values).toContain('Web dashboard');
@@ -77,8 +82,16 @@ describe('Extraction & Classification Regression Suite', () => {
     expect(values).toContain('Browse / view items');
     expect(values.some((v) => v.includes('Upload attendance data'))).toBe(true);
     expect(values).toContain('Generate reports');
-    expect(values.some((v) => v.startsWith('Excluded:') && /Parent login/i.test(v))).toBe(true);
-    expect(values.some((v) => v.startsWith('Client responsibility:') && /Faculty members will upload attendance data/i.test(v))).toBe(true);
+    expect(excludedValues.some((v) => v.startsWith('Excluded:') && /Parent login/i.test(v))).toBe(true);
+    expect(
+      analysis.requirements.some(
+        (r) =>
+          r.status === 'CONFIRMED' &&
+          r.type === 'Responsibility' &&
+          r.subType === 'user_actor' &&
+          /Faculty members will upload attendance data/i.test(r.quote)
+      )
+    ).toBe(true);
     expect(confirmed.some((c) => c.type === 'Date' && /6 weeks/i.test(c.quote))).toBe(true);
 
     // Parent login must NOT be a confirmed feature
@@ -147,11 +160,12 @@ describe('Extraction & Classification Regression Suite', () => {
     expect(confirmedFeatures).toHaveLength(0);
 
     const exclusions = items.filter(
-      (i) => i.status === 'CONFIRMED' && i.type === 'Constraint' && i.value.startsWith('Excluded:')
+      (i) => i.status === 'EXCLUDED' && i.type === 'Constraint' && i.value.startsWith('Excluded:')
     );
     expect(exclusions.length).toBeGreaterThanOrEqual(2);
     for (const ex of exclusions) {
       expect(text.slice(ex.start, ex.end)).toBe(ex.quote);
+      expect(ex.verified).toBe(false);
     }
   });
 
@@ -184,7 +198,7 @@ describe('Extraction & Classification Regression Suite', () => {
       (r) => r.status === 'CONFIRMED' && r.type === 'Responsibility'
     );
     expect(resps.some((r) => r.subType === 'client_responsibility' && /food images/i.test(r.quote))).toBe(true);
-    expect(resps.some((r) => r.subType === 'client_responsibility' && /Faculty members/i.test(r.quote))).toBe(true);
+    expect(resps.some((r) => r.subType === 'user_actor' && /Faculty members/i.test(r.quote))).toBe(true);
     expect(resps.some((r) => r.subType === 'developer_responsibility' && /write the homepage copy/i.test(r.quote))).toBe(true);
     expect(resps.some((r) => r.subType === 'client_responsibility' && /provide product images/i.test(r.quote))).toBe(true);
 

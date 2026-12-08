@@ -15,6 +15,7 @@ import DeliverablesChecklist from './DeliverablesChecklist.jsx';
 import ClientQuestions from './ClientQuestions.jsx';
 import ReplyLoop from './ReplyLoop.jsx';
 import ExportControls from './ExportControls.jsx';
+import AnalysisProvenance from './AnalysisProvenance.jsx';
 
 const TABS = [
   { id: 'requirements', label: 'Requirements & Evidence' },
@@ -28,6 +29,12 @@ export default function AnalysisDashboard({
   originalRequest,
   requirements,
   truthGuardWarnings,
+  contradictions = [],
+  analysisMeta,
+  analysisError,
+  replyMeta,
+  onRetry,
+  isReplying,
   brief,
   checklist,
   questions,
@@ -57,11 +64,15 @@ export default function AnalysisDashboard({
   const confirmedCount = requirements.filter((r) => r.status === 'CONFIRMED').length;
   const unclearCount = requirements.filter((r) => r.status === 'UNCLEAR').length;
   const missingCount = requirements.filter((r) => r.status === 'MISSING').length;
+  const excludedCount = requirements.filter((r) => r.status === 'EXCLUDED').length;
+  const needsReviewCount = requirements.filter((r) => r.needsReview).length;
 
   const filteredRequirements =
     statusFilter === 'ALL'
       ? requirements
-      : requirements.filter((r) => r.status === statusFilter);
+      : statusFilter === 'NEEDS REVIEW'
+        ? requirements.filter((r) => r.needsReview)
+        : requirements.filter((r) => r.status === statusFilter);
 
   const handleSelectEvidence = (itemId) => {
     setActiveItemId(itemId);
@@ -171,6 +182,16 @@ export default function AnalysisDashboard({
         </div>
       )}
 
+      {/* Analysis provenance, verification, and provider disclosure */}
+      <AnalysisProvenance
+        meta={analysisMeta}
+        requirements={requirements}
+        contradictions={contradictions}
+        replyMeta={replyMeta}
+        analysisError={analysisError}
+        onRetry={onRetry}
+      />
+
       {/* Always-visible Preserved Original Request */}
       <OriginalRequest
         originalText={originalRequest}
@@ -216,7 +237,7 @@ export default function AnalysisDashboard({
         <div className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex flex-wrap items-center gap-2">
-              {['ALL', 'CONFIRMED', 'UNCLEAR', 'MISSING'].map((filter) => (
+              {['ALL', 'CONFIRMED', 'UNCLEAR', 'MISSING', 'EXCLUDED', 'NEEDS REVIEW'].map((filter) => (
                 <button
                   key={filter}
                   type="button"
@@ -228,6 +249,8 @@ export default function AnalysisDashboard({
                   }`}
                 >
                   {filter}
+                  {filter === 'NEEDS REVIEW' && needsReviewCount > 0 ? ` (${needsReviewCount})` : ''}
+                  {filter === 'EXCLUDED' && excludedCount > 0 ? ` (${excludedCount})` : ''}
                 </button>
               ))}
             </div>
@@ -285,6 +308,7 @@ export default function AnalysisDashboard({
                   <option value="CONFIRMED">CONFIRMED</option>
                   <option value="UNCLEAR">UNCLEAR</option>
                   <option value="MISSING">MISSING</option>
+                  <option value="EXCLUDED">EXCLUDED</option>
                 </select>
                 <input
                   type="text"
@@ -366,6 +390,7 @@ export default function AnalysisDashboard({
           changeHistory={changeHistory}
           lastReplySummary={lastReplySummary}
           onProcessReply={onProcessReply}
+          isReplying={isReplying}
         />
       )}
 

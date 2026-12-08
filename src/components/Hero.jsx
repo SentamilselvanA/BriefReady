@@ -22,8 +22,8 @@ const HIGHLIGHTS = [
   {
     icon: Lock,
     iconBg: 'bg-orange-50 text-orange-600 dark:bg-orange-950/60 dark:text-orange-400',
-    title: 'Browser-Local — Private by Design',
-    description: 'Client requests stay in plain text inside your browser—zero external calls.',
+    title: 'Secure Server-Side AI',
+    description: 'AI extraction runs through a secured server; provider API keys never reach the browser.',
   },
 ];
 
@@ -71,7 +71,7 @@ export default function Hero() {
               <ArrowRight className="h-4 w-4" aria-hidden="true" />
             </a>
             <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
-              No sign-up • Runs 100% locally
+              No sign-up • AI-assisted, evidence-verified
             </span>
           </div>
         </div>

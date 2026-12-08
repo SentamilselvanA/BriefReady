@@ -59,7 +59,9 @@ export function generateDeliverablesChecklist(requirements = []) {
 }
 
 /**
- * Runs the complete browser-local analysis pipeline on a raw client request.
+ * Runs the complete deterministic rule-based analysis pipeline. This is the
+ * always-available fallback and the independent evidence baseline for the hybrid
+ * AI pipeline.
  * @param {string} rawText
  * @returns {object}
  */
@@ -94,8 +96,24 @@ export function analyzeClientRequest(rawText) {
     requirements: allRequirements,
     truthGuardWarnings: truthGuardResult.warnings,
     truthGuardStats: truthGuardResult.stats,
+    contradictions: truthGuardResult.contradictions || [],
+    aiQuestions: [],
     brief,
     questions,
     checklist,
+    meta: {
+      engine: 'fallback',
+      aiAttempted: false,
+      aiSucceeded: false,
+      fallbackReason: 'LOCAL_RULE_ENGINE',
+      verification: {
+        mode: 'deterministic',
+        ...truthGuardResult.stats,
+        contradictions: truthGuardResult.contradictions?.length || 0,
+        truthGuard: truthGuardResult.stats,
+      },
+      truthGuard: truthGuardResult.stats,
+      aiSecondPass: false,
+    },
   };
 }

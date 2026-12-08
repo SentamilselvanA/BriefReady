@@ -11,6 +11,9 @@ export function generateProjectBrief(requirements = [], existingEdits = {}) {
   const verifiedConfirmed = requirements.filter(
     (item) => item.status === 'CONFIRMED' && item.verified === true
   );
+  const verifiedExcluded = requirements.filter(
+    (item) => item.status === 'EXCLUDED' && item.verified === true
+  );
   const unclearItems = requirements.filter((item) => item.status === 'UNCLEAR');
   const missingItems = requirements.filter((item) => item.status === 'MISSING');
 
@@ -22,9 +25,14 @@ export function generateProjectBrief(requirements = [], existingEdits = {}) {
     .filter((i) => i.type === 'Feature')
     .map((i) => `${i.value} (Evidence: "${i.quote}")`);
 
-  const constraints = verifiedConfirmed
-    .filter((i) => i.type === 'Constraint')
-    .map((i) => `${i.value} (Evidence: "${i.quote}")`);
+  const constraints = [
+    ...verifiedConfirmed
+      .filter((i) => i.type === 'Constraint')
+      .map((i) => `${i.value} (Evidence: "${i.quote}")`),
+    ...verifiedExcluded.map(
+      (i) => `${i.value} — do NOT build this (Evidence: "${i.quote}")`
+    ),
+  ];
 
   const deadlines = verifiedConfirmed
     .filter((i) => i.type === 'Date')
@@ -87,6 +95,7 @@ export function generateProjectBrief(requirements = [], existingEdits = {}) {
     ...merged,
     sectionOrigin,
     verifiedConfirmedCount: verifiedConfirmed.length,
+    excludedCount: verifiedExcluded.length,
     unresolvedCount: unclearItems.length + missingItems.length,
   };
 }

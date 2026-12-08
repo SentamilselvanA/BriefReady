@@ -1,7 +1,8 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import Header from './components/Header.jsx';
 import Hero from './components/Hero.jsx';
 import RequestInput from './components/RequestInput.jsx';
+import AnalysisLoading from './components/AnalysisLoading.jsx';
 import AnalysisDashboard from './components/AnalysisDashboard.jsx';
 import Footer from './components/Footer.jsx';
 import { validateRequestInput, createId } from './utils/textUtils.js';
@@ -13,6 +14,7 @@ import { runTruthGuard } from './services/truthGuard.js';
 import { generateProjectBrief } from './services/briefGenerator.js';
 import { generateClientQuestions } from './services/questionGenerator.js';
 import { processClientReply } from './services/replyProcessor.js';
+import { requestAnalysis, requestReplyAnalysis } from './services/apiClient.js';
 
 function getInitialTheme() {
   try {
@@ -38,6 +40,13 @@ export default function App() {
   const [changeHistory, setChangeHistory] = useState([]);
   const [lastReplySummary, setLastReplySummary] = useState(null);
   const [hasAnalysis, setHasAnalysis] = useState(false);
+  const [analysisMeta, setAnalysisMeta] = useState(null);
+  const [contradictions, setContradictions] = useState([]);
+  const [replyMeta, setReplyMeta] = useState(null);
+  const [analysisError, setAnalysisError] = useState(null);
+  const [isReplying, setIsReplying] = useState(false);
+  const abortRef = useRef(null);
+  const analysisSeq = useRef(0);
 
   useEffect(() => {
     const root = document.documentElement;
@@ -73,6 +82,21 @@ export default function App() {
 
     setRequirements(merged);
     setTruthGuardWarnings(tgResult.warnings);
+    setContradictions(tgResult.contradictions || []);
+    setAnalysisMeta((prev) =>
+      prev
+        ? {
+            ...prev,
+            truthGuard: tgResult.stats,
+            verification: {
+              ...(prev.verification || {}),
+              ...tgResult.stats,
+              contradictions: tgResult.contradictions?.length || 0,
+              truthGuard: tgResult.stats,
+            },
+          }
+        : prev
+    );
 
     if (preserveCustomChecklist) {
       setChecklist((prev) => {
@@ -87,7 +111,7 @@ export default function App() {
     }
   };
 
-  const runAnalysis = (textToAnalyze) => {
+  const runAnalysis = async (textToAnalyze) => {
     const validation = validateRequestInput(textToAnalyze);
     if (!validation.valid) {
       setValidationError(validation.error);
@@ -95,29 +119,67 @@ export default function App() {
     }
 
     setValidationError(null);
+    setAnalysisError(null);
     setIsAnalysing(true);
 
-    // Run synchronous browser-local analysis pipeline
-    const result = analyzeClientRequest(textToAnalyze);
+    abortRef.current?.abort();
+    const controller = new AbortController();
+    abortRef.current = controller;
+    const seq = analysisSeq.current + 1;
+    analysisSeq.current = seq;
+
+    let result;
+    try {
+      result = await requestAnalysis(textToAnalyze, { signal: controller.signal });
+    } catch (error) {
+      if (error?.code === 'CLIENT_ABORTED') {
+        return;
+      }
+      // Backend or AI failure: run the deterministic engine locally so the user
+      // always receives a verified analysis. Provenance is recorded honestly.
+      const fallback = analyzeClientRequest(textToAnalyze);
+      result = {
+        ...fallback,
+        meta: {
+          ...fallback.meta,
+          fallbackReason: error?.code || 'NETWORK_ERROR',
+          fallbackAttempts: [],
+        },
+      };
+      if (seq === analysisSeq.current) {
+        setAnalysisError(
+          error?.message || 'AI analysis was unavailable, so rule-based analysis was used.'
+        );
+      }
+    }
+
+    if (seq !== analysisSeq.current) return;
 
     setOriginalRequest(result.originalRequest);
     setRequirements(result.requirements);
-    setTruthGuardWarnings(result.truthGuardWarnings);
+    setTruthGuardWarnings(result.truthGuardWarnings || []);
+    setContradictions(result.contradictions || []);
+    setAnalysisMeta(result.meta || null);
     setBriefEdits({});
-    setChecklist(result.checklist);
+    setChecklist(result.checklist || []);
     setChangeHistory([]);
     setLastReplySummary(null);
+    setReplyMeta(null);
     setHasAnalysis(true);
     setIsAnalysing(false);
   };
 
   const handleAnalyse = () => {
-    runAnalysis(rawInput);
+    void runAnalysis(rawInput);
+  };
+
+  const handleRetryAnalysis = () => {
+    void runAnalysis(rawInput || originalRequest);
   };
 
   const handleLoadSample = (sampleText) => {
     setRawInput(sampleText);
-    runAnalysis(sampleText);
+    void runAnalysis(sampleText);
   };
 
   const handleClear = () => {
@@ -126,16 +188,24 @@ export default function App() {
   };
 
   const handleResetWorkspace = () => {
+    abortRef.current?.abort();
+    analysisSeq.current += 1;
     setRawInput('');
     setValidationError(null);
     setOriginalRequest('');
     setRequirements([]);
     setTruthGuardWarnings([]);
+    setContradictions([]);
+    setAnalysisMeta(null);
+    setReplyMeta(null);
+    setAnalysisError(null);
     setBriefEdits({});
     setChecklist([]);
     setChangeHistory([]);
     setLastReplySummary(null);
     setHasAnalysis(false);
+    setIsAnalysing(false);
+    setIsReplying(false);
   };
 
   const handleUpdateRequirement = (id, patch) => {
@@ -278,14 +348,34 @@ export default function App() {
     setChecklist((prev) => prev.filter((item) => item.id !== id));
   };
 
-  const handleProcessReply = (replyText) => {
-    const result = processClientReply(replyText, requirements);
+  const handleProcessReply = async (replyText) => {
+    setIsReplying(true);
+    let result;
+    try {
+      result = await requestReplyAnalysis(replyText, requirements);
+    } catch (error) {
+      const fallback = processClientReply(replyText, requirements);
+      result = {
+        ...fallback,
+        meta: {
+          engine: 'fallback',
+          model: null,
+          aiAttempted: true,
+          aiSucceeded: false,
+          fallbackReason: error?.code || 'NETWORK_ERROR',
+          aiSecondPass: false,
+          generatedAt: new Date().toISOString(),
+        },
+      };
+    }
+
     setRequirements(result.updatedRequirements);
+    setReplyMeta(result.meta || null);
     setLastReplySummary({
-      updates: result.updates,
-      ambiguousNotes: result.ambiguousNotes,
+      updates: result.updates || [],
+      ambiguousNotes: result.ambiguousNotes || [],
     });
-    if (result.updates.length > 0) {
+    if ((result.updates || []).length > 0) {
       setChangeHistory((prev) => [...result.updates, ...prev]);
     }
     setChecklist((prev) => {
@@ -299,6 +389,7 @@ export default function App() {
       );
       return [...regenerated, ...customTasks];
     });
+    setIsReplying(false);
   };
 
   return (
@@ -326,11 +417,19 @@ export default function App() {
           isAnalysing={isAnalysing}
         />
 
+        {isAnalysing && <AnalysisLoading />}
+
         {hasAnalysis ? (
           <AnalysisDashboard
             originalRequest={originalRequest}
             requirements={requirements}
             truthGuardWarnings={truthGuardWarnings}
+            contradictions={contradictions}
+            analysisMeta={analysisMeta}
+            analysisError={analysisError}
+            replyMeta={replyMeta}
+            isReplying={isReplying}
+            onRetry={handleRetryAnalysis}
             brief={brief}
             checklist={checklist}
             questions={questions}

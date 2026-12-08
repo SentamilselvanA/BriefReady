@@ -6,19 +6,25 @@ export default function ReplyLoop({
   changeHistory,
   lastReplySummary,
   onProcessReply,
+  isReplying = false,
 }) {
   const [replyText, setReplyText] = useState('');
   const [error, setError] = useState(null);
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
+    if (isReplying) return;
     if (!replyText.trim()) {
       setError('Paste the client’s reply before processing.');
       return;
     }
     setError(null);
-    onProcessReply(replyText);
-    setReplyText('');
+    try {
+      await onProcessReply(replyText);
+      setReplyText('');
+    } catch {
+      setError('Could not process this reply. Please check it and try again.');
+    }
   };
 
   return (
@@ -57,10 +63,14 @@ export default function ReplyLoop({
             </span>
             <button
               type="submit"
-              className="brand-cta inline-flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-fuchsia-600"
+              disabled={isReplying}
+              className="brand-cta inline-flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-fuchsia-600 disabled:cursor-not-allowed disabled:opacity-60"
             >
-              <RefreshCw className="h-4 w-4" aria-hidden="true" />
-              Process Client Reply
+              <RefreshCw
+                className={`h-4 w-4 ${isReplying ? 'animate-spin' : ''}`}
+                aria-hidden="true"
+              />
+              {isReplying ? 'Processing Reply...' : 'Process Client Reply'}
             </button>
           </div>
         </form>

@@ -30,7 +30,7 @@ export default function RequestInput({
               Paste Client Project Request
             </label>
             <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
-              Processed as plain text in your browser. Your original message is preserved character-for-character.
+              Preserved character-for-character. When AI analysis is available, the text is sent securely to the configured AI provider; otherwise the rule-based engine runs.
             </p>
           </div>
 
@@ -69,7 +69,7 @@ export default function RequestInput({
           >
             <span className="inline-flex items-center gap-1.5 text-slate-500 dark:text-slate-400">
               <Lock className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
-              Plain-text only • Never executed as HTML/JS • Never leaves your browser
+              Plain-text only • Never executed as HTML/JS • API keys stay on the server
             </span>
             <span
               className={`font-semibold ${

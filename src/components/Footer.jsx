@@ -12,7 +12,8 @@ export default function Footer() {
           </span>
         </div>
         <p>
-          Runs 100% locally in your browser. Zero external servers, zero stored client data.
+          Requests are processed securely through an AI provider via this app&rsquo;s server. API keys
+          stay on the server, and client data is not stored in a database.
         </p>
       </div>
     </footer>

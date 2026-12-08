@@ -22,7 +22,7 @@ export default function OriginalRequest({
 
   const evidenceItems = requirements.filter(
     (r) =>
-      (r.status === 'CONFIRMED' || r.status === 'UNCLEAR') &&
+      (r.status === 'CONFIRMED' || r.status === 'UNCLEAR' || r.status === 'EXCLUDED') &&
       typeof r.start === 'number' &&
       typeof r.end === 'number'
   );
@@ -46,6 +46,9 @@ export default function OriginalRequest({
           </span>
           <span className="inline-flex items-center gap-1 rounded-md border border-amber-200 bg-amber-50 px-2.5 py-0.5 font-semibold text-amber-900 dark:border-amber-700 dark:bg-amber-950/60 dark:text-amber-300">
             Unclear Phrase
+          </span>
+          <span className="inline-flex items-center gap-1 rounded-md border border-slate-300 bg-slate-100 px-2.5 py-0.5 font-semibold text-slate-800 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-200">
+            Explicitly Excluded
           </span>
         </div>
       </div>

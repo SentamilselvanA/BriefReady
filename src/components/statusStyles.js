@@ -1,4 +1,4 @@
-import { CheckCircle2, AlertTriangle, HelpCircle } from 'lucide-react';
+import { CheckCircle2, AlertTriangle, HelpCircle, Ban } from 'lucide-react';
 
 export const STATUS_CONFIG = {
   CONFIRMED: {
@@ -27,11 +27,20 @@ export const STATUS_CONFIG = {
     highlightClass: '',
     cardBorderClass: 'border-l-4 border-l-rose-500',
   },
+  EXCLUDED: {
+    label: 'EXCLUDED',
+    icon: Ban,
+    badgeClass:
+      'bg-slate-100 text-slate-800 border-slate-300 dark:bg-slate-800/80 dark:text-slate-200 dark:border-slate-600',
+    highlightClass:
+      'bg-slate-200/80 text-slate-900 border-b-2 border-slate-600 dark:bg-slate-700/70 dark:text-slate-100 dark:border-slate-400',
+    cardBorderClass: 'border-l-4 border-l-slate-500',
+  },
 };
 
 export const PRIORITY_CONFIG = {
   BLOCKING: {
-    label: 'BLOCKING',
+    label: 'BLOCKING BEFORE START',
     description: 'Must be answered before development can reasonably start.',
     badgeClass:
       'bg-rose-100 text-rose-800 border-rose-300 dark:bg-rose-950/70 dark:text-rose-300 dark:border-rose-700',
@@ -51,7 +60,8 @@ export const PRIORITY_CONFIG = {
 };
 
 export const ORIGIN_LABELS = {
-  auto: 'Auto-extracted',
+  auto: 'Rule-based extraction',
+  ai: 'AI semantic extraction',
   user: 'User-edited',
   'reply-loop': 'From Reply Loop',
 };

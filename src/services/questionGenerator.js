@@ -3,10 +3,13 @@ const PRIORITY_ORDER = ['BLOCKING', 'SCOPE-CHANGING', 'NICE TO SETTLE'];
 /**
  * Generates deduplicated, natural client clarification questions grouped into
  * BLOCKING, SCOPE-CHANGING, and NICE TO SETTLE from UNCLEAR and MISSING items.
+ * Optional AI-generated context questions are merged in after deterministic
+ * deduplication; they never become requirements.
  * @param {Array<object>} requirements
+ * @param {Array<object>} aiQuestions
  * @returns {{ BLOCKING: Array<object>, 'SCOPE-CHANGING': Array<object>, 'NICE TO SETTLE': Array<object>, total: number }}
  */
-export function generateClientQuestions(requirements = []) {
+export function generateClientQuestions(requirements = [], aiQuestions = []) {
   const grouped = {
     BLOCKING: [],
     'SCOPE-CHANGING': [],
@@ -73,8 +76,40 @@ export function generateClientQuestions(requirements = []) {
     grouped['SCOPE-CHANGING'].length +
     grouped['NICE TO SETTLE'].length;
 
+  // Merge optional AI context-aware questions. They are questions only, never
+  // requirements, and are deduplicated against deterministic questions.
+  for (const aiQuestion of Array.isArray(aiQuestions) ? aiQuestions : []) {
+    const questionText = String(aiQuestion?.question || '').trim();
+    if (!questionText) continue;
+    const normalizedQ = questionText.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+    if (!normalizedQ || seenQuestions.has(normalizedQ)) continue;
+
+    const priority = PRIORITY_ORDER.includes(aiQuestion.priority)
+      ? aiQuestion.priority
+      : 'SCOPE-CHANGING';
+
+    seenQuestions.add(normalizedQ);
+    grouped[priority].push({
+      id: `q-ai-${aiQuestion.id || normalizedQ.slice(0, 24)}`,
+      requirementId: null,
+      priority,
+      sourceStatus: 'AI CONTEXT',
+      topic: aiQuestion.topic || 'Context-aware clarification',
+      quote: null,
+      category: aiQuestion.category || 'context',
+      question: questionText,
+      generatedBy: 'ai-context',
+    });
+  }
+
+  const finalTotal =
+    grouped.BLOCKING.length +
+    grouped['SCOPE-CHANGING'].length +
+    grouped['NICE TO SETTLE'].length;
+
   return {
     ...grouped,
-    total,
+    total: finalTotal,
+    deterministicTotal: total,
   };
 }

@@ -9,7 +9,13 @@
     "build": "vite build",
     "preview": "vite preview",
     "test": "vitest",
-    "test:run": "vitest run"
+    "test:run": "vitest run",
+    "eval": "node evaluation/evaluate.mjs",
+    "backend": "npm --prefix backend run dev",
+    "backend:start": "npm --prefix backend start",
+    "backend:test": "npm --prefix backend test",
+    "backend:check": "npm --prefix backend run check:groq",
+    "install:backend": "npm --prefix backend install"
   },
   "dependencies": {
     "lucide-react": "^1.88.0",

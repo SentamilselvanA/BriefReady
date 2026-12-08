@@ -116,7 +116,7 @@ const FEATURE_RULES = [
   },
   {
     label: 'Chat / messaging',
-    regex: /\b(?:live\s+chat|chat|messaging)\b/gi,
+    regex: /\b(?:live\s+chat|chatbot|chat|messaging)\b/gi,
   },
   {
     label: 'User profiles',
@@ -133,6 +133,14 @@ const FEATURE_RULES = [
   {
     label: 'Export / download',
     regex: /\b(?:downloadable\s+pdf(?:\s+reports?)?|pdf\s+export|csv\s+export|data\s+export)\b/gi,
+  },
+  {
+    label: 'Create posts',
+    regex: /\bcreate\s+posts?\b/gi,
+  },
+  {
+    label: 'Comments',
+    regex: /\bcomments?\b/gi,
   },
   {
     label: 'Contact form',
@@ -215,10 +223,13 @@ const DATE_RULES = [
 ];
 
 const CLIENT_ACTOR =
-  '(?:we|i|client|our\\s+(?:team|staff|company|college|store|restaurant|organization|organisation)|my\\s+team|the\\s+(?:client|college|restaurant|store)|faculty(?:\\s+members?)?|teachers?|store\\s+owners?|restaurant\\s+owners?)';
+  '(?:we|i|client|our\\s+(?:team|staff|company|college|store|restaurant|organization|organisation)|my\\s+team|the\\s+(?:client|college|restaurant|store))';
 
 const DEVELOPER_ACTOR =
   '(?:you|your\\s+team|developers?|designers?|agency|freelancer)';
+
+const USER_ACTOR =
+  '(?:faculty(?:\\s+members?)?|teachers?|restaurant\\s+staff|delivery\\s+staff|delivery\\s+partners?|store\\s+owners?|restaurant\\s+owners?|operators?|admins?|administrators?)';
 
 const RESPONSIBILITY_RULES = [
   {
@@ -244,6 +255,20 @@ const RESPONSIBILITY_RULES = [
     subType: 'client_responsibility',
     regex: /\b(?:we|i|our\s+team)\s+(?:already\s+)?have\s+(?:all\s+|the\s+|a\s+)?(?:logo|brand\s+guidelines|content|copy|images?|photos?|figma\s+design|menu\s+details?)\b[^,.;!\n]{0,40}/gi,
     formatValue: (m) => `Client responsibility (existing assets): ${m.trim()}`,
+  },
+];
+
+const USER_ACTOR_RESPONSIBILITY_RULES = [
+  {
+    label: 'User/actor responsibility',
+    subType: 'user_actor',
+    regex: new RegExp(
+      `\\b${USER_ACTOR}\\s+(?:will\\s+|can\\s+|should\\s+|must\\s+|need\\s+to\\s+)?(?:upload|manage|update|handle|process|review|approve|post|enter|record|publish|maintain|provide)\\s+[^,.;!\\n]{3,90}`,
+      'gi'
+    ),
+    formatValue: (m) => `Actor responsibility: ${m.trim()}`,
+    explanation:
+      'An operational user role is responsible for this activity. This does not imply that the role is the client or the developer.',
   },
 ];
 
@@ -439,17 +464,20 @@ function collectRuleMatches(text, clauses, rules, type, defaultStatus, options =
         occupied.push({ start, end });
         const featureName = rule.formatValue ? rule.formatValue(quote) : rule.label;
         results.push({
-          id: createId('con'),
+          id: createId('exc'),
           type: 'Constraint',
           subType: 'exclusion',
           value: `Excluded: ${featureName}`,
-          status: 'CONFIRMED',
+          status: 'EXCLUDED',
+          classification: 'EXCLUDED',
           quote,
           start,
           end,
           priority: 'SCOPE-CHANGING',
           origin: 'auto',
+          source: 'rules',
           explanation: `Explicit exclusion detected ("${clause.text.trim()}") in the client message.`,
+          evidenceContext: clause.text.trim(),
           verified: false,
         });
         continue;
@@ -469,14 +497,17 @@ function collectRuleMatches(text, clauses, rules, type, defaultStatus, options =
           subType: rule.subType || 'tentative',
           value: `Tentative / unfinalised: ${rawVal}`,
           status: 'UNCLEAR',
+          classification: 'UNCLEAR',
           quote,
           start,
           end,
           priority: 'SCOPE-CHANGING',
           origin: 'auto',
+          source: 'rules',
           explanation: `Tentative or unfinalised wording in "${clause.text.trim()}" — confirm whether this is required before treating as scope.`,
           clarificationNeeded: `Confirm whether "${quote}" is definitely included in v1 or deferred.`,
           question: `Is "${quote}" definitely required for this release, or is it optional / future scope?`,
+          evidenceContext: clause.text.trim(),
           verified: false,
         });
         continue;
@@ -491,14 +522,17 @@ function collectRuleMatches(text, clauses, rules, type, defaultStatus, options =
         subType: rule.subType || null,
         value,
         status: defaultStatus,
+        classification: defaultStatus,
         quote,
         start,
         end,
         priority: options.priority || 'SCOPE-CHANGING',
         origin: 'auto',
+        source: 'rules',
         explanation:
           rule.explanation ||
           `Explicitly stated as "${quote}" in the original client request.`,
+        evidenceContext: clause ? clause.text.trim() : quote,
         verified: false,
       });
     }
@@ -565,6 +599,15 @@ export function extractRequirements(rawText) {
     { priority: 'BLOCKING', checkNegation: true, checkTentative: true }
   );
 
+  const actorResponsibilities = collectRuleMatches(
+    rawText,
+    clauses,
+    USER_ACTOR_RESPONSIBILITY_RULES,
+    'Responsibility',
+    'CONFIRMED',
+    { priority: 'BLOCKING', checkNegation: true, checkTentative: true }
+  );
+
   const uncertainResp = collectRuleMatches(
     rawText,
     clauses,
@@ -602,6 +645,7 @@ export function extractRequirements(rawText) {
     ...constraints,
     ...dates,
     ...responsibilities,
+    ...actorResponsibilities,
     ...uncertainResp,
     ...unfinalisedNotes,
     ...ambiguous,

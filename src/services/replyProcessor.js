@@ -54,8 +54,8 @@ export function processClientReply(replyText, currentRequirements = []) {
   const ambiguousNotes = [];
 
   const updatedRequirements = currentRequirements.map((item) => {
-    // Never silently overwrite previously confirmed items
-    if (item.status === 'CONFIRMED') {
+    // Never silently overwrite previously confirmed or verified excluded items
+    if (item.status === 'CONFIRMED' || item.status === 'EXCLUDED') {
       return item;
     }
 
@@ -82,6 +82,8 @@ export function processClientReply(replyText, currentRequirements = []) {
           value: `Page scope: ${clause.text}`,
           quote: clause.text,
           replyQuote: clause.text,
+          start: null,
+          end: null,
           origin: 'reply-loop',
           verified: true,
           explanation: `Confirmed from client reply: "${clause.text}"`,
@@ -112,6 +114,8 @@ export function processClientReply(replyText, currentRequirements = []) {
           value: `Budget: ${clause.text}`,
           quote: clause.text,
           replyQuote: clause.text,
+          start: null,
+          end: null,
           origin: 'reply-loop',
           verified: true,
           explanation: `Confirmed from client reply: "${clause.text}"`,
@@ -144,6 +148,8 @@ export function processClientReply(replyText, currentRequirements = []) {
           value: `Target timeline: ${dateMatch.quote}`,
           quote: dateMatch.quote,
           replyQuote: dateMatch.quote,
+          start: null,
+          end: null,
           origin: 'reply-loop',
           verified: true,
           explanation: `Deadline clarified in client reply: "${dateMatch.quote}"`,
@@ -194,6 +200,8 @@ export function processClientReply(replyText, currentRequirements = []) {
           value: `Content ownership: ${quoteText}`,
           quote: quoteText,
           replyQuote: quoteText,
+          start: null,
+          end: null,
           origin: 'reply-loop',
           verified: true,
           explanation: `Confirmed from client reply: "${quoteText}"`,
@@ -223,6 +231,8 @@ export function processClientReply(replyText, currentRequirements = []) {
           value: summary,
           quote: quoteText,
           replyQuote: quoteText,
+          start: null,
+          end: null,
           origin: 'reply-loop',
           verified: true,
           explanation: `Features confirmed from client reply: "${quoteText}"`,
@@ -257,6 +267,8 @@ export function processClientReply(replyText, currentRequirements = []) {
           value: `Design direction: ${clause.text}`,
           quote: clause.text,
           replyQuote: clause.text,
+          start: null,
+          end: null,
           origin: 'reply-loop',
           verified: true,
           explanation: `Design expectation clarified in client reply: "${clause.text}"`,
@@ -286,6 +298,8 @@ export function processClientReply(replyText, currentRequirements = []) {
           value: `Completion criteria: ${clause.text}`,
           quote: clause.text,
           replyQuote: clause.text,
+          start: null,
+          end: null,
           origin: 'reply-loop',
           verified: true,
           explanation: `Completion criteria confirmed in client reply: "${clause.text}"`,
@@ -315,6 +329,8 @@ export function processClientReply(replyText, currentRequirements = []) {
           value: `Platform support: ${clause.text}`,
           quote: clause.text,
           replyQuote: clause.text,
+          start: null,
+          end: null,
           origin: 'reply-loop',
           verified: true,
           explanation: `Confirmed from client reply: "${clause.text}"`,
@@ -344,6 +360,8 @@ export function processClientReply(replyText, currentRequirements = []) {
           value: `Target users: ${clause.text}`,
           quote: clause.text,
           replyQuote: clause.text,
+          start: null,
+          end: null,
           origin: 'reply-loop',
           verified: true,
           explanation: `Confirmed from client reply: "${clause.text}"`,
@@ -373,6 +391,8 @@ export function processClientReply(replyText, currentRequirements = []) {
           value: `Integrations: ${clause.text}`,
           quote: clause.text,
           replyQuote: clause.text,
+          start: null,
+          end: null,
           origin: 'reply-loop',
           verified: true,
           explanation: `Confirmed from client reply: "${clause.text}"`,
@@ -390,8 +410,11 @@ export function processClientReply(replyText, currentRequirements = []) {
       existingValues.add(newFeat.value.toLowerCase());
       updatedRequirements.push({
         ...newFeat,
+        start: null,
+        end: null,
         origin: 'reply-loop',
         replyQuote: newFeat.quote,
+        quote: newFeat.quote,
         verified: true,
         explanation: `Added from client reply: "${newFeat.quote}"`,
       });

@@ -1,0 +1,510 @@
+{
+  "runner": "deterministic",
+  "datasetCases": 27,
+  "casesReviewed": 27,
+  "generatedAt": "2026-12-08T17:39:58.362Z",
+  "totals": {
+    "expected": 73,
+    "recallHits": 73,
+    "matchingPredictions": 0,
+    "correctlyClassifiedExpected": 73,
+    "correctlyClassifiedMatchableExpected": 73,
+    "matchableExpected": 73,
+    "predictedScorable": 314,
+    "precisionHits": 66,
+    "acceptedPredictions": 64,
+    "evidenceValid": 64,
+    "confirmedPredictions": 61,
+    "unsupportedConfirmed": 0,
+    "confirmedMatchingLabelled": 56
+  },
+  "metrics": {
+    "precision": 0.9180327868852459,
+    "scorablePrecision": 0.21019108280254778,
+    "recall": 1,
+    "classificationAccuracy": 1,
+    "classificationAccuracyWhenMatched": 1,
+    "evidenceAccuracy": 1,
+    "unsupportedConfirmationRate": 0,
+    "unlabelledConfirmationRate": 0.08196721311475409
+  },
+  "results": [
+    {
+      "id": "sample-classic-vague",
+      "name": "Classic vague request",
+      "satisfied": [
+        "Website deliverable",
+        "\"modern\" vague qualifier",
+        "\"quickly\" vague timeline"
+      ],
+      "expectedCount": 3,
+      "predictedCount": 13,
+      "confirmedCount": 1,
+      "unclearCount": 2,
+      "missingCount": 10,
+      "excludedCount": 0,
+      "truthGuardWarnings": 0,
+      "caseMatchable": 3,
+      "caseClassified": 3
+    },
+    {
+      "id": "sample-ecommerce",
+      "name": "Detailed storefront",
+      "satisfied": [
+        "E-commerce website",
+        "User login",
+        "Registration",
+        "Product search",
+        "Stripe checkout",
+        "6 pages",
+        "Budget",
+        "Deadline",
+        "Photo responsibility",
+        "Copy responsibility",
+        "\"sleek\" vague design",
+        "\"user-friendly\" vague quality"
+      ],
+      "expectedCount": 12,
+      "predictedCount": 16,
+      "confirmedCount": 11,
+      "unclearCount": 2,
+      "missingCount": 3,
+      "excludedCount": 0,
+      "truthGuardWarnings": 0,
+      "caseMatchable": 12,
+      "caseClassified": 12
+    },
+    {
+      "id": "sample-clinic-dashboard",
+      "name": "Clinic app & dashboard",
+      "satisfied": [
+        "Admin dashboard",
+        "Mobile app",
+        "Appointment booking",
+        "Email notifications",
+        "PDF reports",
+        "iOS platform",
+        "Android platform",
+        "\"fast\" vague quality",
+        "\"scalable\" vague quality",
+        "\"professional\" vague design",
+        "\"ASAP\" vague deadline"
+      ],
+      "expectedCount": 11,
+      "predictedCount": 19,
+      "confirmedCount": 7,
+      "unclearCount": 5,
+      "missingCount": 7,
+      "excludedCount": 0,
+      "truthGuardWarnings": 0,
+      "caseMatchable": 11,
+      "caseClassified": 11
+    },
+    {
+      "id": "negated-blog",
+      "name": "Explicit exclusion: blog",
+      "satisfied": [
+        "Website",
+        "Blog excluded"
+      ],
+      "expectedCount": 2,
+      "predictedCount": 12,
+      "confirmedCount": 1,
+      "unclearCount": 0,
+      "missingCount": 10,
+      "excludedCount": 1,
+      "truthGuardWarnings": 0,
+      "caseMatchable": 2,
+      "caseClassified": 2
+    },
+    {
+      "id": "negated-payments",
+      "name": "Explicit exclusion: online payments",
+      "satisfied": [
+        "Shop",
+        "Payments excluded"
+      ],
+      "expectedCount": 2,
+      "predictedCount": 12,
+      "confirmedCount": 1,
+      "unclearCount": 0,
+      "missingCount": 10,
+      "excludedCount": 1,
+      "truthGuardWarnings": 0,
+      "caseMatchable": 2,
+      "caseClassified": 2
+    },
+    {
+      "id": "tentative-chatbot",
+      "name": "Tentative feature",
+      "satisfied": [
+        "Website",
+        "Tentative chatbot"
+      ],
+      "expectedCount": 2,
+      "predictedCount": 12,
+      "confirmedCount": 1,
+      "unclearCount": 1,
+      "missingCount": 10,
+      "excludedCount": 0,
+      "truthGuardWarnings": 0,
+      "caseMatchable": 2,
+      "caseClassified": 2
+    },
+    {
+      "id": "conditional-analytics",
+      "name": "Conditional scope",
+      "satisfied": [
+        "Landing page",
+        "Conditional analytics"
+      ],
+      "expectedCount": 2,
+      "predictedCount": 11,
+      "confirmedCount": 1,
+      "unclearCount": 1,
+      "missingCount": 9,
+      "excludedCount": 0,
+      "truthGuardWarnings": 1,
+      "caseMatchable": 2,
+      "caseClassified": 2
+    },
+    {
+      "id": "contradictory-chat",
+      "name": "Contradictory scope",
+      "satisfied": [
+        "Support portal",
+        "Contradicted live chat"
+      ],
+      "expectedCount": 2,
+      "predictedCount": 12,
+      "confirmedCount": 2,
+      "unclearCount": 1,
+      "missingCount": 9,
+      "excludedCount": 0,
+      "truthGuardWarnings": 1,
+      "caseMatchable": 2,
+      "caseClassified": 2
+    },
+    {
+      "id": "multi-actor-college",
+      "name": "Multiple actors and responsibilities",
+      "satisfied": [
+        "Faculty responsibility",
+        "Client logo responsibility",
+        "Developer responsibility"
+      ],
+      "expectedCount": 3,
+      "predictedCount": 12,
+      "confirmedCount": 5,
+      "unclearCount": 0,
+      "missingCount": 7,
+      "excludedCount": 0,
+      "truthGuardWarnings": 0,
+      "caseMatchable": 3,
+      "caseClassified": 3
+    },
+    {
+      "id": "approximate-budget",
+      "name": "Approximate budget preserved",
+      "satisfied": [
+        "Website",
+        "Approximate budget"
+      ],
+      "expectedCount": 2,
+      "predictedCount": 11,
+      "confirmedCount": 2,
+      "unclearCount": 0,
+      "missingCount": 9,
+      "excludedCount": 0,
+      "truthGuardWarnings": 0,
+      "caseMatchable": 2,
+      "caseClassified": 2
+    },
+    {
+      "id": "concrete-date",
+      "name": "Concrete launch date",
+      "satisfied": [
+        "Website",
+        "Deadline"
+      ],
+      "expectedCount": 2,
+      "predictedCount": 11,
+      "confirmedCount": 2,
+      "unclearCount": 0,
+      "missingCount": 9,
+      "excludedCount": 0,
+      "truthGuardWarnings": 0,
+      "caseMatchable": 2,
+      "caseClassified": 2
+    },
+    {
+      "id": "duration-deadline",
+      "name": "Duration deadline",
+      "satisfied": [
+        "Portal",
+        "6 week duration"
+      ],
+      "expectedCount": 2,
+      "predictedCount": 11,
+      "confirmedCount": 2,
+      "unclearCount": 0,
+      "missingCount": 9,
+      "excludedCount": 0,
+      "truthGuardWarnings": 0,
+      "caseMatchable": 2,
+      "caseClassified": 2
+    },
+    {
+      "id": "technical-stack",
+      "name": "Technical constraints",
+      "satisfied": [
+        "Web app"
+      ],
+      "expectedCount": 1,
+      "predictedCount": 12,
+      "confirmedCount": 2,
+      "unclearCount": 0,
+      "missingCount": 10,
+      "excludedCount": 0,
+      "truthGuardWarnings": 0,
+      "caseMatchable": 1,
+      "caseClassified": 1
+    },
+    {
+      "id": "numeric-capacity",
+      "name": "Numeric capacity",
+      "satisfied": [
+        "Portal",
+        "500 student capacity"
+      ],
+      "expectedCount": 2,
+      "predictedCount": 12,
+      "confirmedCount": 2,
+      "unclearCount": 0,
+      "missingCount": 10,
+      "excludedCount": 0,
+      "truthGuardWarnings": 0,
+      "caseMatchable": 2,
+      "caseClassified": 2
+    },
+    {
+      "id": "integrations",
+      "name": "Payment integration",
+      "satisfied": [
+        "Shop",
+        "Stripe checkout"
+      ],
+      "expectedCount": 2,
+      "predictedCount": 11,
+      "confirmedCount": 3,
+      "unclearCount": 0,
+      "missingCount": 8,
+      "excludedCount": 0,
+      "truthGuardWarnings": 0,
+      "caseMatchable": 2,
+      "caseClassified": 2
+    },
+    {
+      "id": "content-responsibility",
+      "name": "Content ownership",
+      "satisfied": [
+        "Website",
+        "Content responsibility"
+      ],
+      "expectedCount": 2,
+      "predictedCount": 11,
+      "confirmedCount": 2,
+      "unclearCount": 0,
+      "missingCount": 9,
+      "excludedCount": 0,
+      "truthGuardWarnings": 0,
+      "caseMatchable": 2,
+      "caseClassified": 2
+    },
+    {
+      "id": "target-users",
+      "name": "Target users",
+      "satisfied": [
+        "Portal"
+      ],
+      "expectedCount": 1,
+      "predictedCount": 11,
+      "confirmedCount": 1,
+      "unclearCount": 0,
+      "missingCount": 10,
+      "excludedCount": 0,
+      "truthGuardWarnings": 0,
+      "caseMatchable": 1,
+      "caseClassified": 1
+    },
+    {
+      "id": "definition-of-done",
+      "name": "Definition of completion",
+      "satisfied": [
+        "Website"
+      ],
+      "expectedCount": 1,
+      "predictedCount": 11,
+      "confirmedCount": 1,
+      "unclearCount": 0,
+      "missingCount": 10,
+      "excludedCount": 0,
+      "truthGuardWarnings": 0,
+      "caseMatchable": 1,
+      "caseClassified": 1
+    },
+    {
+      "id": "platform-responsive",
+      "name": "Platform targets",
+      "satisfied": [
+        "Website",
+        "Platforms"
+      ],
+      "expectedCount": 2,
+      "predictedCount": 11,
+      "confirmedCount": 2,
+      "unclearCount": 0,
+      "missingCount": 9,
+      "excludedCount": 0,
+      "truthGuardWarnings": 0,
+      "caseMatchable": 2,
+      "caseClassified": 2
+    },
+    {
+      "id": "accessibility",
+      "name": "Accessibility expectation",
+      "satisfied": [
+        "Website"
+      ],
+      "expectedCount": 1,
+      "predictedCount": 12,
+      "confirmedCount": 2,
+      "unclearCount": 0,
+      "missingCount": 10,
+      "excludedCount": 0,
+      "truthGuardWarnings": 0,
+      "caseMatchable": 1,
+      "caseClassified": 1
+    },
+    {
+      "id": "security-2fa",
+      "name": "Security expectation",
+      "satisfied": [
+        "Portal",
+        "Secure login"
+      ],
+      "expectedCount": 2,
+      "predictedCount": 11,
+      "confirmedCount": 2,
+      "unclearCount": 0,
+      "missingCount": 9,
+      "excludedCount": 0,
+      "truthGuardWarnings": 0,
+      "caseMatchable": 2,
+      "caseClassified": 2
+    },
+    {
+      "id": "multi-deliverable",
+      "name": "Multiple deliverables",
+      "satisfied": [
+        "Website",
+        "Admin dashboard",
+        "Mobile app",
+        "PDF report"
+      ],
+      "expectedCount": 4,
+      "predictedCount": 14,
+      "confirmedCount": 4,
+      "unclearCount": 0,
+      "missingCount": 10,
+      "excludedCount": 0,
+      "truthGuardWarnings": 0,
+      "caseMatchable": 4,
+      "caseClassified": 4
+    },
+    {
+      "id": "ambiguous-pronoun",
+      "name": "Ambiguous pronoun and vague quality",
+      "satisfied": [
+        "Vague \"fast\""
+      ],
+      "expectedCount": 1,
+      "predictedCount": 11,
+      "confirmedCount": 0,
+      "unclearCount": 1,
+      "missingCount": 10,
+      "excludedCount": 0,
+      "truthGuardWarnings": 0,
+      "caseMatchable": 1,
+      "caseClassified": 1
+    },
+    {
+      "id": "mixed-conditional-and-confirmed",
+      "name": "Confirmed scope with conditional extra",
+      "satisfied": [
+        "Website",
+        "Conditional blog"
+      ],
+      "expectedCount": 2,
+      "predictedCount": 12,
+      "confirmedCount": 1,
+      "unclearCount": 1,
+      "missingCount": 10,
+      "excludedCount": 0,
+      "truthGuardWarnings": 0,
+      "caseMatchable": 2,
+      "caseClassified": 2
+    },
+    {
+      "id": "exclusion-with-confirmed-core",
+      "name": "Core scope with explicit exclusion",
+      "satisfied": [
+        "Blog platform",
+        "Create posts",
+        "Comments excluded"
+      ],
+      "expectedCount": 3,
+      "predictedCount": 12,
+      "confirmedCount": 2,
+      "unclearCount": 0,
+      "missingCount": 9,
+      "excludedCount": 1,
+      "truthGuardWarnings": 0,
+      "caseMatchable": 3,
+      "caseClassified": 3
+    },
+    {
+      "id": "missing-decisions",
+      "name": "Important decisions not addressed",
+      "satisfied": [
+        "Website",
+        "Budget missing",
+        "Deadline missing",
+        "Target users missing"
+      ],
+      "expectedCount": 4,
+      "predictedCount": 11,
+      "confirmedCount": 1,
+      "unclearCount": 0,
+      "missingCount": 10,
+      "excludedCount": 0,
+      "truthGuardWarnings": 0,
+      "caseMatchable": 4,
+      "caseClassified": 4
+    },
+    {
+      "id": "awkward-spelling",
+      "name": "Awkward spelling and broken grammar",
+      "satisfied": [],
+      "expectedCount": 0,
+      "predictedCount": 10,
+      "confirmedCount": 0,
+      "unclearCount": 0,
+      "missingCount": 10,
+      "excludedCount": 0,
+      "truthGuardWarnings": 0,
+      "caseMatchable": 0,
+      "caseClassified": 0
+    }
+  ]
+}
