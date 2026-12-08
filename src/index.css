@@ -1,0 +1,52 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    font-family: "Plus Jakarta Sans", Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  }
+
+  body {
+    @apply bg-[#fafafa] text-slate-900 dark:bg-slate-950 dark:text-slate-100;
+  }
+}
+
+.font-display {
+  font-family: "Playfair Display", Georgia, Cambria, "Times New Roman", serif;
+}
+
+.brand-gradient-text {
+  background: linear-gradient(90deg, #c026d3 0%, #e11d48 48%, #f97316 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.brand-cta {
+  background: linear-gradient(90deg, #b81dd0 0%, #c026d3 100%);
+  box-shadow: 0 6px 20px -4px rgba(192, 38, 211, 0.35);
+}
+
+.brand-cta:hover {
+  background: linear-gradient(90deg, #a21caf 0%, #b81dd0 100%);
+  box-shadow: 0 8px 24px -4px rgba(192, 38, 211, 0.45);
+}
+
+.soft-card {
+  box-shadow: 0 4px 24px -6px rgba(15, 23, 42, 0.05);
+}
+
+@keyframes pulseHighlight {
+  0%, 100% {
+    box-shadow: 0 0 0 2px rgba(192, 38, 211, 0.35);
+  }
+  50% {
+    box-shadow: 0 0 0 5px rgba(249, 115, 22, 0.5);
+  }
+}
+
+.evidence-pulse {
+  animation: pulseHighlight 1.1s ease-in-out 2;
+}
