@@ -1,7 +1,7 @@
 /**
  * Reusable checklist of critical project decisions.
  * Missing Detector checks whether each decision has been explicitly answered
- * in the original client request (or resolved via extracted Confirmed items).
+ * in the original client request (or resolved via verified Confirmed items).
  */
 export const DECISION_CHECKLIST = [
   {
@@ -12,6 +12,7 @@ export const DECISION_CHECKLIST = [
     question: 'How many pages or screens should be included, and what are their names/purposes?',
     explanation: 'The request does not state how many pages or screens need to be designed and built.',
     satisfiedByTypes: [],
+    satisfiedBySubTypes: ['pages'],
     explicitPatterns: [
       /\b\d+\s*(?:\+\s*)?(?:pages?|screens?|views?|sections?|tabs?)\b/i,
       /\b(?:one|single|two|three|four|five|six|seven|eight|nine|ten)\s+(?:page|pages|screen|screens)\b/i,
@@ -28,6 +29,7 @@ export const DECISION_CHECKLIST = [
     question: 'Which specific features and user actions do you need in the first version?',
     explanation: 'No concrete functional features (such as forms, login, search, or payments) are specified.',
     satisfiedByTypes: ['Feature'],
+    satisfiedBySubTypes: [],
     explicitPatterns: [
       /\b(?:features?\s+(?:include|are|:)|no\s+(?:extra\s+)?features?\s+(?:needed|required))\b/i,
     ],
@@ -40,8 +42,10 @@ export const DECISION_CHECKLIST = [
     question: 'Who are the primary target users or customers for this project?',
     explanation: 'The target audience or user persona is not explicitly identified.',
     satisfiedByTypes: [],
+    satisfiedBySubTypes: [],
     explicitPatterns: [
-      /\bfor\s+(?:our\s+|my\s+)?(?:customers?|clients?|patients?|students?|teachers?|admins?|staff|teams?|freelancers?|doctors?|buyers?|shoppers?|b2b|b2c|small\s+business(?:es)?|boutique|clinic|agency)\b/i,
+      /\bfor\s+(?:our\s+|my\s+)?(?:customers?|clients?|patients?|students?|teachers?|faculty|admins?|staff|teams?|freelancers?|doctors?|buyers?|shoppers?|restaurants?|drivers?|b2b|b2c|small\s+business(?:es)?|boutique|clinic|agency)\b/i,
+      /\b(?:customers?|students?|faculty(?:\s+members?)?|teachers?|restaurants?|drivers?|shoppers?|buyers?)\s+(?:can|will|should\s+be\s+able\s+to|to)\b/i,
       /\btarget\s+(?:audience|users?|market)\b/i,
     ],
   },
@@ -51,10 +55,11 @@ export const DECISION_CHECKLIST = [
     label: 'Platform or device support',
     priority: 'SCOPE-CHANGING',
     question: 'Which platforms or devices must be supported (desktop web, mobile web, iOS, Android)?',
-    explanation: 'Specific device, browser, or OS targets (e.g. mobile-first, iOS, Android, desktop) are not confirmed.',
+    explanation: 'Specific device, browser, or OS targets (e.g. mobile phones, desktops, iOS, Android) are not confirmed.',
     satisfiedByTypes: [],
+    satisfiedBySubTypes: ['platform'],
     explicitPatterns: [
-      /\b(?:ios|android|cross[-\s]?platform|desktop\s+and\s+mobile|mobile\s+and\s+desktop|mobile[-\s]?first|tablet|web\s+browser|chrome|safari|windows|macos)\b/i,
+      /\b(?:mobile\s+phones?\s+and\s+desktops?|desktops?\s+and\s+mobile\s+phones?|ios|android|cross[-\s]?platform|desktop\s+and\s+mobile|mobile\s+and\s+desktop|mobile[-\s]?first|mobile\s+phones?|smartphones?|desktops?|tablets?|separate\s+web\s+dashboard|web\s+dashboard|web\s+browser|chrome|safari|windows|macos)\b/i,
     ],
   },
   {
@@ -65,6 +70,7 @@ export const DECISION_CHECKLIST = [
     question: 'Do you have brand colors, a Figma design, logo, or reference websites to guide the visual direction?',
     explanation: 'Concrete design references, brand assets, or layout specifications are missing.',
     satisfiedByTypes: [],
+    satisfiedBySubTypes: [],
     explicitPatterns: [
       /\b(?:figma|sketch|adobe\s+xd|wireframe|mockup|brand\s+(?:guide|guidelines|colors?|kit)|design\s+system|style\s+guide|dark\s+mode|minimalist)\b/i,
     ],
@@ -77,10 +83,11 @@ export const DECISION_CHECKLIST = [
     question: 'What is your estimated budget or budget range for this project?',
     explanation: 'No budget figure, ceiling, or range is mentioned in the request.',
     satisfiedByTypes: [],
+    satisfiedBySubTypes: ['budget'],
     explicitPatterns: [
       /[$€£¥₹]\s*\d[\d,]*(?:\.\d{1,2})?(?:\s*[kKmM])?/i,
-      /\b\d[\d,]*(?:\s*[kK])?\s*(?:usd|eur|gbp|inr|cad|aud|dollars?|euros?|pounds?)\b/i,
-      /\bbudget\s*(?:is|of|:|around|under|up\s+to)?\s*[$€£¥₹]?\s*\d/i,
+      /\b\d[\d,]*(?:\s*[kK])?\s*(?:usd|eur|gbp|inr|cad|aud|rs\.?|rupees?|dollars?|euros?|pounds?)\b/i,
+      /\bbudget\s*(?:is|of|:)?\s*(?:around|approximately|approx\.?|about|under|up\s+to)?\s*[$€£¥₹]?\s*\d/i,
     ],
   },
   {
@@ -91,6 +98,7 @@ export const DECISION_CHECKLIST = [
     question: 'What is your expected delivery date or target launch deadline?',
     explanation: 'No specific calendar date or measurable timeframe (days/weeks/months) is stated.',
     satisfiedByTypes: ['Date'],
+    satisfiedBySubTypes: ['deadline'],
     explicitPatterns: [],
   },
   {
@@ -99,10 +107,12 @@ export const DECISION_CHECKLIST = [
     label: 'Content and image responsibility',
     priority: 'BLOCKING',
     question: 'Who will provide the written copy, logo, and images/media for the project?',
-    explanation: 'The request does not clarify whether the client supplies text/images or if copywriting/assets are needed.',
+    explanation: 'The request does not fully clarify whether the client supplies both images and written content.',
     satisfiedByTypes: ['Responsibility'],
+    satisfiedBySubTypes: ['client_responsibility', 'developer_responsibility'],
+    blockIfUncertainContent: true,
     explicitPatterns: [
-      /\b(?:we|i|client)\s+(?:will\s+)?(?:provide|supply|send|have)\s+(?:all\s+|the\s+)?(?:copy|text|content|images?|photos?|videos?|assets?|branding)\b/i,
+      /\b(?:we|i|client|our\s+team|faculty(?:\s+members?)?)\s+(?:will\s+)?(?:provide|supply|send|have|upload)\s+(?:all\s+|the\s+)?(?:copy|text|content|images?|photos?|videos?|assets?|branding|menu\s+details?|attendance\s+data)\b/i,
       /\b(?:you|developer|designer)\s+(?:will\s+)?(?:write|create|source|provide)\s+(?:the\s+)?(?:copy|content|images?)\b/i,
     ],
   },
@@ -114,6 +124,7 @@ export const DECISION_CHECKLIST = [
     question: 'Are any third-party integrations needed (payment gateway, CRM, analytics, email, CMS, or external APIs)?',
     explanation: 'External services, APIs, analytics, or third-party tools are not specified.',
     satisfiedByTypes: [],
+    satisfiedBySubTypes: [],
     explicitPatterns: [
       /\b(?:stripe|paypal|razorpay|shopify|hubspot|salesforce|mailchimp|sendgrid|google\s+analytics|ga4|firebase|supabase|auth0|oauth|webhook|zapier|cms|wordpress|airtable|twilio|api\s+integration)\b/i,
     ],
@@ -126,6 +137,7 @@ export const DECISION_CHECKLIST = [
     question: 'What criteria define project completion (e.g. staging sign-off, production deployment, source code handoff)?',
     explanation: 'No acceptance criteria, deployment target, or handoff expectations are stated.',
     satisfiedByTypes: [],
+    satisfiedBySubTypes: [],
     explicitPatterns: [
       /\b(?:definition\s+of\s+(?:done|completion)|acceptance\s+criteria|sign[-\s]?off|deployed\s+to|hosted\s+on|handoff|handover|launch\s+checklist)\b/i,
     ],

@@ -32,7 +32,7 @@ export function generateProjectBrief(requirements = [], existingEdits = {}) {
 
   const responsibilities = verifiedConfirmed
     .filter((i) => i.type === 'Responsibility')
-    .map((i) => `${i.quote}`);
+    .map((i) => `${i.value} (Evidence: "${i.quote}")`);
 
   const primaryDeliverable = verifiedConfirmed.find((i) => i.type === 'Deliverable');
   const autoTitle = primaryDeliverable
