@@ -6,30 +6,51 @@
 
 ---
 
+## Status — work completed till now (measured 2026-12-09)
+
+### Completed
+
+- [x] **Deterministic frontend engine** (`src/services/`): requirement extraction, evidence verification, Truth Guard (verbatim evidence, recalculated `[start, end]`, negation / tentative / conditional / contradiction checks), vague-term and missing-decision detection, brief / checklist / question generation, and the client reply processor. Runs fully locally as the always-available fallback.
+- [x] **React UI** (`src/components/`): Request Input, Original Request with clickable evidence highlights, Requirements & Evidence (filter, edit, add/delete), Interpretation Forks, Editable Project Brief (10 sections), Deliverables Checklist, Client Questions, Client Reply Loop, Export controls, provenance/loading states, light/dark theme.
+- [x] **Express backend** (`backend/`): `GET /api/health`, `POST /api/analyze`, `POST /api/analyze/stream` (SSE stage events → final result), `POST /api/analyze/reply` behind rate limiting, CORS allowlist, helmet, 64 KB body limit, and input validation. Safe stage logging (request received → Groq started/response → parsed → Truth Guard → second pass → final returned; never logs the API key or request text).
+- [x] **AI-first Groq pipeline**: strict structured outputs + Zod validation, automatic model discovery/selection with bounded fallback (`groqModels.js`), Truth Guard on every AI item, independent **deterministic** second-pass verifier (runs and is labelled `deterministic-second-pass`; no separate AI verifier call is made), and honest provenance (`meta.engine`, `meta.model`, `meta.groqCalled`, `meta.aiDurationMs`, `meta.secondPass`, `meta.fallbackReason`, …). **Rule-based extraction is not merged into AI results** — it runs only when Groq is unavailable/times out/returns invalid or empty output, and is then clearly labelled **RULE-BASED FALLBACK** with the reason, never as AI output.
+- [x] **Frontend `.env`** (local, git-ignored): `VITE_API_BASE_URL=http://localhost:5000` so the browser (`src/services/apiClient.js`) contacts the backend directly. Template: `.env.example` (leave blank to use the Vite `/api` proxy to `localhost:5000` instead). No secrets in the frontend env — only this public URL.
+- [x] **Verified 2026-12-09** (details in §5): backend tests 34/34; frontend tests 58/58 (including with the local frontend `.env` present — tests are now env-independent); combined 92/92; production build succeeds; deterministic evaluation re-run (recall/evidence accuracy remain 1.0, unsupported confirmations 0).
+- [x] **Live Groq verified 2026-12-09**: `npm run backend:check` passed (11 models returned, automatic selection chose `openai/gpt-oss-120b`, schema-valid in 4,087 ms), and a full live analyze + streaming run on the regression request returned correctly classified AI results (model `openai/gpt-oss-120b`, Groq called successfully, deterministic second pass ran). Still not an accuracy evaluation over the dataset.
+
+### Not yet done / pending
+
+- [ ] **Production deployment:** no deployed frontend/backend URL is configured in this repo yet (§7). Set `VITE_API_BASE_URL` (frontend host) and `CLIENT_ORIGIN` (backend host) when deploying.
+- [ ] **AI-mode evaluation:** the 27-case dataset has not been run through Groq end-to-end, so no AI accuracy number is claimed (§5).
+- [ ] **Separate AI verifier call:** not implemented — the second pass that runs is deterministic and labelled as such (`meta.secondPass.mode: "deterministic-second-pass"`, `meta.aiSecondPass: false`). `ENABLE_AI_VERIFIER` remains `false` (§2, §7).
+
+---
+
 ## 1. Architecture
 
 ```text
 Browser (React 19 + Vite)
-   │  POST /api/analyze            { text }
+   │  POST /api/analyze/stream     { text }   (SSE stage events → final result)
+   │  POST /api/analyze            { text }   (same pipeline, single JSON response)
    │  POST /api/analyze/reply      { replyText, requirements }
    ▼
 Express backend (backend/)
    │  rate limit → CORS → helmet → 64 KB body → input validation
    ▼
-Hybrid analyzer (backend/services/requirementAnalyzer.js)
+AI-first analyzer (backend/services/requirementAnalyzer.js) — rule engine only as labelled fallback
    │
    ├── Groq strict structured outputs      (AI semantic extraction)
    ├── Zod schema validation               (reject malformed AI output)
    ├── Programmatic evidence recalculation (exact [start, end] in original text)
    ├── Truth Guard v2                      (quote + negation/tentative/conditional/contradiction checks)
-   ├── Deterministic extraction baseline   (src/services/requirementExtractor.js + vagueWordDetector.js)
-   ├── Reconciliation & deduplication      (AI + rules merged; distinct items preserved)
    ├── Second-pass verifier                (backend/services/requirementVerifier.js, deterministic)
-   ├── Missing-decision analysis           (rules + AI context-aware suggestions)
-   ├── Brief / checklist / questions       (src/services/* shared with fallback)
+   ├── Missing-decision analysis           (from verified AI requirements + AI suggestions)
+   ├── Brief / checklist / questions       (generated from verified requirements)
    │
-   ▼  meta: engine, model, verification, contradictions, fallbackReason, latencyMs
-Frontend renders provenance; falls back locally to the rule-based engine.
+   ▼  meta: engine, model, groqCalled, aiDurationMs, secondPass, fallbackReason, latencyMs
+Frontend waits for the streamed final result (staged progress shown), clears stale
+results when a new analysis starts, and falls back locally to the rule-based engine
+only if the backend cannot be reached — labelled RULE-BASED FALLBACK.
 ```
 
 **The deterministic pipeline is always available.** Whether the backend is down, `GROQ_API_KEY` is missing, the provider returns an error, times out, hits a rate limit, returns malformed JSON, or its output fails schema validation, BriefReady returns honest `engine: "fallback"` results and runs Truth Guard on the rule-based output. The frontend also falls back to `analyzeClientRequest()` if the backend cannot be reached. A fallback result is never reported as AI output.
@@ -52,7 +73,7 @@ Every requirement is classified as one of:
 5. Only verified `CONFIRMED` items enter confirmed brief sections. `EXCLUDED` items are recorded separately.
 
 ### Second pass
-`backend/services/requirementVerifier.js` independently re-checks accepted items (evidence locatability, language context, exclusion language, duplicates, responsibility actor classification, contradictions), can reject/downgrade items, and flags `needsReview`. `meta.aiSecondPass` is `false` unless an AI verifier actually ran; the UI states which verification ran. **No accuracy claim is made beyond measured test/eval output.**
+`backend/services/requirementVerifier.js` is an independent **deterministic** verification stage that runs on the AI path after Truth Guard (`meta.secondPass: { ran: true, mode: "deterministic-second-pass", checked, passed, flagged, downgraded, duplicatesRemoved }`). It checks: exact evidence locatability; evidence actually supporting the item's meaning; negation/exclusions; tentative/conditional language never treated as confirmed; vague wording ("quickly", "modern", …) never as a confirmed concrete requirement; responsibilities explicitly assigned in the evidence (inferred developer/client responsibility is downgraded to `UNCLEAR` + `needsReview`; uncertain provision such as "not sure about the content" is rewritten as uncertain ownership, never as confirmed provision); duplicates consolidated; and contradictions. Failed checks downgrade to `UNCLEAR` + `needsReview`. `meta.aiSecondPass` remains `false` because no separate AI verifier call is made, and the UI labels the pass as deterministic with its actual checked/downgraded counts. **No accuracy claim is made beyond measured test/eval output.**
 
 ### Responsibility detection
 Actors are classified as `client`, `developer`, `user_actor`, `feature_performer`, `asset_owner`, `third_party`, or `unknown`. The client commissions work; the developer builds it; `feature_performer` is who uses or operates a feature; `asset_owner` is who supplies, owns, or approves content, assets, or data. The person who receives a deliverable is not automatically the feature performer or asset owner. Operational roles (faculty, teachers, staff, admins, drivers, delivery partners, restaurant/store operators, students in their operational role, etc.) are `user_actor`, **not** automatically the client or developer. Feature performer, asset owner, and deliverable recipient are tracked separately. Uncertain responsibility stays `UNCLEAR`.
@@ -85,10 +106,10 @@ Missing decisions + unresolved items are converted into deduplicated natural que
 - **Attempts are bounded.** Advance to next eligible model for model-not-found / model-unavailable, model-specific incompatibility (including unsupported strict JSON schema, invalid/empty/malformed model output, schema mismatch), transient provider error, timeout, or model-specific provider rejection. Do **not** silently switch on `AI_AUTH_ERROR`, `AI_BILLING_ERROR`, `AI_INSUFFICIENT_QUOTA`, `AI_RATE_LIMITED`, authentication failure, billing/payment problem, insufficient quota, or provider-wide abort. Generic provider-wide outage may try another verified model. No infinite retries.
 - **Rate limits:** return `AI_RATE_LIMITED`, use deterministic fallback, retry shortly; no immediate model-hopping on generic 429. **Insufficient quota/billing:** separate safe `AI_INSUFFICIENT_QUOTA` / `AI_BILLING_ERROR`, no model switch. **Auth:** `AI_AUTH_ERROR`, no model switch. **Timeouts:** bounded per-model attempts; no retry loop.
 - **Actual selection reporting:** successful `meta.model`, `meta.fallbackAttempts`, and `npm run check:groq` print selected/fallback model IDs, verified preferred list, full safe model list, latency, attempts, reason, schema-validation result. No accuracy number is invented.
-- **Rationale:** highest-priority verified production model has strongest reasoning for requirements, actors, negation, uncertainty, contradictions, scope; faster/lower-priority verified models reduce cost/latency or recover model-specific failure. BriefReady remains hybrid, not replacement. Exact evidence, contradiction checks, schema checks, reconciliation, verification, human editing remain. Live accuracy cannot be claimed without `GROQ_API_KEY`; repo numbers are deterministic baseline.
+- **Rationale:** highest-priority verified production model has strongest reasoning for requirements, actors, negation, uncertainty, contradictions, scope; faster/lower-priority verified models reduce cost/latency or recover model-specific failure. BriefReady remains hybrid, not replacement. Exact evidence, contradiction checks, schema checks, reconciliation, verification, human editing remain. A live smoke test passes when `GROQ_API_KEY` is configured (see §5), but AI accuracy over the evaluation dataset has not been measured; repo numbers are the deterministic baseline.
 
 ### Required BriefReady compatibility
-Automatic selection does not change `SYSTEM_PROMPT`, `REPLY_SYSTEM_PROMPT`, project request handling, original wording preservation, strict Groq + Zod schemas, or outputs. Compatibility checks include requirement extraction; confirmed/unclear/missing/excluded; evidence verbatim `[start,end]`; missing information; contradictions/ambiguity; actor responsibility; deliverables checklist; client clarification questions; reply analysis; required fields; no extra fields; schema mismatch retry/fallback. `check-groq` runs a real request when `GROQ_API_KEY` exists; unit tests verify retry and rejection logic with mocks; **live test cannot run while key is absent**.
+Automatic selection does not change `SYSTEM_PROMPT`, `REPLY_SYSTEM_PROMPT`, project request handling, original wording preservation, strict Groq + Zod schemas, or outputs. Compatibility checks include requirement extraction; confirmed/unclear/missing/excluded; evidence verbatim `[start,end]`; missing information; contradictions/ambiguity; actor responsibility; deliverables checklist; client clarification questions; reply analysis; required fields; no extra fields; schema mismatch retry/fallback. `check-groq` runs a real request when `GROQ_API_KEY` exists (passed on 2026-12-09 — see §5); unit tests verify retry and rejection logic with mocks.
 
 ---
 
@@ -129,6 +150,9 @@ When AI is unavailable, `meta.engine="fallback"`, `meta.aiSucceeded=false`, `met
 ### `POST /api/analyze/reply`
 Request: `{ replyText, requirements }`. Returns `{ updatedRequirements, updates, ambiguousNotes, meta }`. `replyText` is checked against `MAX_REQUEST_LENGTH`. Reply evidence is verified against `replyText`, never treated as a quote from `originalRequest`.
 
+### `POST /api/analyze/stream`
+Same AI-first pipeline as `POST /api/analyze`, but Server-Sent Events: stage events (`request_received` → `groq_started` → `groq_response_received` → `ai_parsed` → `truth_guard_completed` → `second_pass_completed` → `brief_prepared`, or `fallback_started` with the reason when Groq fails) followed by one final event `{ type: "final", result: <analysis> }`. The frontend shows staged progress from these events and renders results only from the final event. `meta` on the final result includes `groqCalled`, `aiDurationMs`, `fallbackUsed`, `secondPass { ran, mode, checked, passed, flagged, downgraded, duplicatesRemoved }`, and `truthGuard` counts for items actually checked.
+
 ### Errors
 `{ error: { code, message } }`. Messages are sanitized; provider payloads, stack traces, client request text, and secrets are not returned or logged. Analysis failures fall back rather than failing silently.
 
@@ -152,13 +176,16 @@ npm run dev                      # Vite on :5173
 ```bash
 cp backend/.env.example backend/.env
 # edit backend/.env → set GROQ_API_KEY=your_real_key   (never commit it)
-cp .env.example .env.local       # optional frontend; VITE_API_BASE_URL blank uses Vite proxy
+cp .env.example .env
+# frontend .env -> VITE_API_BASE_URL=http://localhost:5000  (browser calls backend directly)
+# leave VITE_API_BASE_URL empty instead to use the Vite /api proxy to localhost:5000
 ```
 Two terminals:
 ```bash
 npm run backend                  # Express + Groq on :5000
-npm run dev                      # Vite on :5173; /api proxied to :5000
+npm run dev                      # Vite on :5173 (direct backend URL from .env, or /api proxy if blank)
 ```
+Restart `npm run dev` after changing `.env` — Vite reads env files at startup. The backend `CLIENT_ORIGIN` must include the frontend origin (`http://localhost:5173`) for direct browser calls; it already does by default.
 
 **Environment**
 
@@ -178,13 +205,14 @@ RATE_LIMIT_MAX=30
 ENABLE_AI_VERIFIER=false
 ```
 
-`.env.local` (frontend, production `.env` in host dashboard)
+Frontend `.env` (root; `.env.local` also works locally — in production set the variable in the host dashboard)
 ```bash
-VITE_API_BASE_URL=https://your-backend-url   # blank + Vite proxy in development
+VITE_API_BASE_URL=http://localhost:5000   # local direct-to-backend; blank = Vite /api proxy in development
+VITE_API_BASE_URL=https://your-backend-url   # production example
 ```
-No provider API key is ever read by, embedded in, or exposed to frontend code. Only `VITE_API_BASE_URL` reaches the browser.
+Current local setup (2026-12-09): the root `.env` sets `VITE_API_BASE_URL=http://localhost:5000`, so `src/services/apiClient.js` appends `/api/analyze`, `/api/analyze/reply`, and `/api/health` to that origin and the browser contacts the backend directly (origin only — no trailing slash, no `/api` suffix). No provider API key is ever read by, embedded in, or exposed to frontend code. Only `VITE_API_BASE_URL` reaches the browser. Frontend tests are independent of the local `.env` value (see §5).
 
-**Live smoke test** (requires your key; not run without it):
+**Live smoke test** (requires a configured key; passed 2026-12-09 — see §5):
 ```bash
 npm run backend:check      # or: cd backend && npm run check:groq
 ```
@@ -200,20 +228,21 @@ npm run eval              # hand-labelled evaluation dataset
 npm run build             # production build into dist/
 ```
 
-### Measured results in this checkout
-- **Frontend:** 10 test files, **44 tests, all passing** (`npm run test:run`); backend tests are excluded from the root runner.
-- **Backend:** 3 test files, **21 tests, all passing** (`npm --prefix backend test`); provider calls are mocked; no live key was available in this checkout.
-- **Combined:** **65 tests, all passing**.
-- **Production build:** `npm run build` — **successful**, output `dist/`.
-- **Evaluation:** `evaluation/results-deterministic.json` — 27 hand-reviewed cases; run `npm run eval`. Measured deterministic metrics:
-  - `precision` **0.9180** (CONFIRMED output matching hand-labelled CONFIRMED expectations; expectations are targeted, not exhaustive)
+### Measured results (re-run 2026-12-09 on this checkout)
+- **Backend:** 4 test files, **34 tests, all passing** (`npm --prefix backend test`); provider calls are mocked in unit tests. New coverage: Groq delay/timeout/API-error/invalid-JSON/empty-response at the service seam; AI-first pipeline (waits for Groq, stage order, no rule-based merging, accurate `truthGuard`/`secondPass` counts); timeout and empty-extraction fallback labelling; streaming endpoint stage events + final result; regression classifications enforced on a deliberately misbehaving AI response (quickly/content/developer-responsibility/duplicates); negated requirements; all three sample requests.
+- **Frontend:** 12 test files, **58 tests, all passing** (`npm run test:run`), including with the local frontend `.env` present (tests are env-independent); backend tests are excluded from the root runner. New coverage: SSE stream parsing (chunk-split events, error events, JSON compatibility); staged loading until the final result with Analyse disabled and stale results cleared; older-slower-response cannot overwrite a newer request; duplicate submission prevention; RULE-BASED FALLBACK labelling with reason; deterministic classification regression for the clothing-store request (product listings, quickly/content/developer responsibility, duplicates, missing decisions).
+- **Combined:** **92 tests, all passing**.
+- **Production build:** `npm run build` — **successful** (2026-12-09), output `dist/`; with the local frontend `.env` the bundle embeds `http://localhost:5000` as the API base.
+- **Live Groq:** **verified working** 2026-12-09 with the locally configured `backend/.env` key (never committed). `npm run backend:check`: Models API returned 11 models, automatic selection picked `openai/gpt-oss-120b` (the locally pinned `llama-3.3-70b-versatile` was not among the returned models; `openai/gpt-oss-20b` is the eligible fallback), schema-valid sample result in 4,087 ms. Full live analyze + streaming runs on the clothing-store regression request returned `engine: "ai"`, model `openai/gpt-oss-120b`, correct CONFIRMED/UNCLEAR/MISSING classifications, `truthGuard.checked` counting only AI items actually checked, and `secondPass.ran: true` (deterministic). These are single-request live checks, **not** an accuracy evaluation.
+- **AI-mode eval:** **not run** — the 27-case dataset has not been evaluated end-to-end through Groq, so no AI accuracy number is claimed.
+- **Deterministic evaluation:** `evaluation/results-deterministic.json` — 27 hand-reviewed cases; run `npm run eval`. Re-run on 2026-12-09 after the extractor changes (product-listings rule, generic/specific deliverable consolidation):
+  - `precision` **0.9032** (CONFIRMED output matching hand-labelled CONFIRMED expectations; expectations are targeted, not exhaustive — one additional correct-but-unlabelled confirmation vs. the previous 0.9180)
   - `recall` **1.0000**
   - `classificationAccuracy` **1.0000**
   - `evidenceAccuracy` **1.0000**
   - `unsupportedConfirmationRate` **0.0000**
-  - `unlabelledConfirmationRate` **0.0819** (reported separately; unlabelled correct extras cannot be scored without exhaustive labelling)
+  - `unlabelledConfirmationRate` **0.0968** (reported separately; unlabelled correct extras cannot be scored without exhaustive labelling)
   - `scorablePrecision` **0.2101** (informational; targeted labels penalize correctly extracted extras)
-- **AI-mode eval / live Groq:** **not run** — no `GROQ_API_KEY`. No AI accuracy number is claimed.
 - Regression coverage includes the three required samples, strengthened Truth Guard contexts, fabricated evidence rejection, tentative / negated / conditional / contradictory cases, explicit `EXCLUDED`, actor responsibility, schema validation, fallback, auth/rate-limit/timeout/malformed/schema backend cases (mocked), reply verification, and provenance. Plus 27 hand-reviewed evaluation cases.
 
 ### Evaluation dataset
@@ -234,6 +263,8 @@ npm run build             # production build into dist/
 
 ## 7. Deployment
 Recommended: **Vercel** (frontend) + **Render** (backend); Netlify + Railway/Fly also work.
+
+> **Status (2026-12-09):** not deployed yet — no production frontend/backend URLs are configured in this repo. Locally, the frontend `.env` points at `http://localhost:5000` (§4).
 
 **Frontend (Vercel / Netlify)**
 - Build command `npm run build`; output `dist`.
@@ -282,7 +313,7 @@ NODE_ENV=production
 ---
 
 ## 9. Known limitations
-- The rule-based fallback uses conservative English keyword/regex rules; domain-specific phrasing may need human editing or added rules. The AI layer improves semantic recall only when configured, and **its real accuracy on your data has not been measured without `GROQ_API_KEY`**.
+- The rule-based fallback uses conservative English keyword/regex rules; domain-specific phrasing may need human editing or added rules. The AI layer improves semantic recall only when configured, and **its real accuracy has not been measured** — only a single-request live smoke test has been run (§5), not an AI-mode evaluation over the dataset.
 - Truth Guard verifies *evidence*, negation, tentative/conditional/contradictory context, and internal contradictions; it cannot verify that a confirmed sentence is the *correct interpretation* of every ambiguous sentence. Human review remains required. `needsReview` flags are advisory.
 - Contradiction detection is conservative; paraphrased conflicts or contradictions across widely separated sentences may need human review.
 - All workspace state lives in browser memory for the current session; only light/dark theme uses `localStorage`. No server-side storage or multi-user history.
@@ -293,9 +324,9 @@ NODE_ENV=production
 ---
 
 ## 10. Manual actions
-1. **Provide `GROQ_API_KEY`.** Create `backend/.env` (git-ignored); set `GROQ_API_KEY`, leave `PORT=5000`, `GROQ_MODEL`, `GROQ_FALLBACK_MODEL`. Get the key from your Groq account; **never paste it into source, README, logs, or chat**.
+1. **Provide `GROQ_API_KEY`.** Create `backend/.env` (git-ignored); set `GROQ_API_KEY`, leave `PORT=5000`, `GROQ_MODEL`, `GROQ_FALLBACK_MODEL`. Get the key from your Groq account; **never paste it into source, README, logs, or chat**. (In this checkout a key is configured locally in `backend/.env` and the live smoke test passes — §5 — but the file is git-ignored and must never be committed.)
 2. Run `npm run check:groq` from `backend/`, then `npm run backend` + `npm run dev`, test `/api/health`, analyze a sample, test reply loop, run `npm run test:run`, `npm run backend:test`, `npm run build`, and `npm run eval`.
-3. Run AI-mode evaluation separately (see `evaluation/README.md`) once a key exists; report measured numbers only.
+3. Run AI-mode evaluation separately (see `evaluation/README.md`) with the configured key; report measured numbers only. (Still pending — only single-request and streaming live checks in §5 have been run.)
 4. Choose deployment target; set `CLIENT_ORIGIN`, `VITE_API_BASE_URL`, `PORT`, `NODE_ENV`. Confirm provider retention policy for your use case. Confirm rate limits, monitoring, and backups appropriate for your deployment.
 
 ---
@@ -316,13 +347,21 @@ backend/
   validators/requirementValidator.js
   utils/responseNormalizer.js  errorMapper.js  logger.js
   scripts/check-groq.mjs
-  tests/
-src/services/evidenceVerifier.js
-src/services/apiClient.js
-src/components/AnalysisProvenance.jsx
-src/components/AnalysisLoading.jsx
-evaluation/dataset.js  evaluate.mjs  README.md
-.env.example
+  tests/ (api, aiPipeline, groqModels, groqService — 4 files, 34 tests)
+src/
+  App.jsx  main.jsx  index.css
+  services/ (analyzeRequest, apiClient, briefGenerator, evidenceVerifier,
+             missingDecisionDetector, questionGenerator, replyProcessor,
+             requirementExtractor, truthGuard, vagueWordDetector)
+  components/ (RequestInput, OriginalRequest, RequirementCard, AnalysisDashboard,
+               AnalysisProvenance, AnalysisLoading, InterpretationForks, ProjectBrief,
+               DeliverablesChecklist, ClientQuestions, ReplyLoop, ExportControls,
+               Header, Hero, Footer, statusStyles)
+  data/ (sampleRequests, vagueTerms, decisionChecklist)
+  utils/ (exportUtils, textUtils)
+  tests/ (12 files, 58 tests)
+evaluation/dataset.js  evaluate.mjs  README.md  results-deterministic.json
+.env.example   (root frontend template; local .env is git-ignored)
 ```
 Core preserved pipeline: `requirementExtractor`, `vagueWordDetector`, `truthGuard`, `missingDecisionDetector`, `questionGenerator`, `briefGenerator`, `replyProcessor`, `exportUtils`, and all existing UI sections (Request Input, Original Request, Requirements & Evidence, Interpretation Forks, Editable Project Brief, Deliverables Checklist, Client Questions, Client Reply Loop, Export Controls).
 

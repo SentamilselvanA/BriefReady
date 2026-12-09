@@ -6,7 +6,6 @@ import { runTruthGuard } from '../../src/services/truthGuard.js';
 import { detectMissingDecisions } from '../../src/services/missingDecisionDetector.js';
 import { generateProjectBrief } from '../../src/services/briefGenerator.js';
 import { generateClientQuestions } from '../../src/services/questionGenerator.js';
-import { getRequirementSubjectKey } from '../../src/services/evidenceVerifier.js';
 import {
   aiAnalysisJsonSchema,
   aiAnalysisSchema,
@@ -15,6 +14,7 @@ import { normalizeAiAnalysis } from '../utils/responseNormalizer.js';
 import { structuredCompletionWithFallback } from './groqService.js';
 import { verifyExtractedRequirements } from './requirementVerifier.js';
 import { AppError, ERROR_CODES, appError } from '../utils/errorMapper.js';
+import { logger } from '../utils/logger.js';
 
 export const SYSTEM_PROMPT = `You are BriefReady's semantic requirement extraction engine.
 
@@ -33,9 +33,9 @@ Extraction rules:
    - design_quality (subjective or visual expectations such as "modern", "clean", "professional"),
    - responsibility (who provides content, data, assets, approvals, or operational work),
    - uncertainty (tentative, optional, conditional, or explicitly undecided scope).
-4. Keep distinct requirements as separate array entries, even when they share a category.
-5. Preserve uncertainty. Words such as may, might, could, perhaps, possibly, considering, optional, TBD, maybe, ideally, "nice to have", "if possible", "not finalised", or conditional language mean status "unclear", never "confirmed".
-6. Classify actors precisely. The client is the person commissioning the work. The developer/agency builds it. "feature_performer" means the person or role that uses or operates a feature. "asset_owner" means the person or role that supplies, owns, or approves content/assets/data. Operational roles such as faculty, teachers, staff, admins, drivers, delivery partners, or store operators are "user_actor" or the narrower responsibility type, never the client or developer unless the request explicitly says they are. Never confuse who commissions work, who builds it, who uses a feature, who supplies assets, and who receives a deliverable. Never assume the client performs operational work.
+4. Keep distinct requirements as separate array entries, even when they share a category. Do not output the same decision twice: one deliverable per product being built (do not emit both a generic "website" and a specific store website for the same sentence), and no repeated features for the same evidence.
+5. Preserve uncertainty. Words such as may, might, could, perhaps, possibly, considering, optional, TBD, maybe, ideally, "nice to have", "if possible", "not finalised", or conditional language mean status "unclear", never "confirmed". Vague qualifiers such as "quickly", "modern", "attractive", "fast", or "simple" are never confirmed concrete scope: put them in vagueTerms (or unclear design_quality), never as confirmed dates, deadlines, features, or deliverables.
+6. Classify actors precisely. The client is the person commissioning the work. The developer/agency builds it. "feature_performer" means the person or role that uses or operates a feature. "asset_owner" means the person or role that supplies, owns, or approves content/assets/data. Operational roles such as faculty, teachers, staff, admins, drivers, delivery partners, or store operators are "user_actor" or the narrower responsibility type, never the client or developer unless the request explicitly says they are. Never confuse who commissions work, who builds it, who uses a feature, who supplies assets, and who receives a deliverable. Never assume the client performs operational work. Output a "developer" responsibility only when the request explicitly assigns building or providing work to the developer, agency, freelancer, or "you / your team" — "I need a website" alone is not an explicit developer-responsibility statement. If the client is unsure about who provides content or assets (for example "I am not sure about the content"), represent that ownership as unclear; never rewrite uncertainty as the client providing that content.
 7. Explicit exclusions ("do not", "no", "without", "exclude", "won't", "not required") belong in excludedRequirements, not as confirmed requirements. A requirement that is stated positively and also excluded must be flagged as a contradiction.
 8. For missingDecisions, list only decisions that are genuinely absent and would block, change scope, or materially reduce rework. Do not ask for information that is already present. Use stable short keys such as budget, delivery_deadline, target_users, platform_device, content_ownership, definition_of_done, integrations, required_features, design_expectations, pages_screens.
 9. For vagueTerms, include subjective or ambiguous phrases that need a client decision. "Modern" is vague unless the request supplies a concrete design reference.
@@ -63,55 +63,43 @@ function spansOverlap(a, b) {
   );
 }
 
-function isAccepted(item) {
-  return item.status === 'CONFIRMED' || item.status === 'EXCLUDED';
+/**
+ * Deduplicates contradiction records by description + quotes so the same
+ * conflict reported by the Truth Guard and the model is counted once.
+ */
+function dedupeContradictions(list) {
+  const seen = new Set();
+  const deduped = [];
+  for (const item of list) {
+    const key = `${String(item?.description || '').toLowerCase().trim()}::${(item?.quotes || []).join('|')}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    deduped.push(item);
+  }
+  return deduped;
 }
 
-/**
- * Merges AI and deterministic items without collapsing distinct requirements.
- * Deterministic items are kept as an independent evidence-backed baseline. When
- * an AI item duplicates a deterministic item, AI wording wins only if both are
- * accepted and the AI item passed the Truth Guard. Unresolved duplicates keep
- * the richer deterministic entry.
- */
-function mergeRequirements(aiItems, deterministicItems) {
-  const merged = [...deterministicItems];
+const MISSING_KEY_ALIASES = {
+  website_content: 'content_ownership',
+  content: 'content_ownership',
+  copy: 'content_ownership',
+  content_provision: 'content_ownership',
+  copy_ownership: 'content_ownership',
+  deadline: 'delivery_deadline',
+  deadlines: 'delivery_deadline',
+  timeline: 'delivery_deadline',
+  target_audience: 'target_users',
+  audience: 'target_users',
+  users: 'target_users',
+  pages: 'pages_screens',
+  screens: 'pages_screens',
+  design: 'design_expectations',
+  visual_direction: 'design_expectations',
+  design_direction: 'design_expectations',
+};
 
-  for (const aiItem of aiItems) {
-    const aiKey = getRequirementSubjectKey(aiItem);
-    const duplicate = merged.find((existing) => {
-      const sameType = existing.type === aiItem.type;
-      const sameSpan = spansOverlap(existing, aiItem);
-      const sameKey = aiKey && getRequirementSubjectKey(existing) === aiKey;
-      const comparable = isAccepted(existing) === isAccepted(aiItem);
-      return comparable && ((sameType && (sameSpan || sameKey)) || (sameSpan && sameKey));
-    });
-
-    if (!duplicate) {
-      merged.push(aiItem);
-      continue;
-    }
-
-    if (isAccepted(aiItem) && !isAccepted(duplicate)) {
-      const index = merged.indexOf(duplicate);
-      merged[index] = aiItem;
-      continue;
-    }
-
-    if (isAccepted(aiItem) && isAccepted(duplicate) && aiItem.origin === 'ai') {
-      const index = merged.indexOf(duplicate);
-      merged[index] = aiItem;
-      continue;
-    }
-
-    // Keep the deterministic entry, but carry over the AI clarification text
-    // when the deterministic entry has none.
-    if (!duplicate.clarificationNeeded && aiItem.clarificationNeeded) {
-      duplicate.clarificationNeeded = aiItem.clarificationNeeded;
-    }
-  }
-
-  return merged;
+function canonicalMissingKey(key) {
+  return MISSING_KEY_ALIASES[key] || key;
 }
 
 /**
@@ -148,24 +136,30 @@ function filterAlreadyAnsweredAiQuestions(questions, mergedItems) {
   });
 }
 
-function mergeMissingDecisions(text, mergedItems, aiMissing) {
-  const deterministic = detectMissingDecisions(text, mergedItems);
+function mergeMissingDecisions(text, verifiedItems, aiMissing) {
+  const deterministic = detectMissingDecisions(text, verifiedItems);
   const existingKeys = new Set(
-    deterministic.map((item) => item.decisionKey).filter(Boolean)
+    deterministic.map((item) => canonicalMissingKey(item.decisionKey)).filter(Boolean)
+  );
+  const existingValues = new Set(
+    deterministic.map((item) => String(item.value || '').toLowerCase().trim()).filter(Boolean)
   );
   const confirmedDecisionKeys = new Set(
-    mergedItems
+    verifiedItems
       .filter((item) => item.status === 'CONFIRMED')
-      .map((item) => item.decisionKey)
+      .map((item) => canonicalMissingKey(item.decisionKey))
       .filter(Boolean)
   );
 
   const merged = [...deterministic];
   for (const item of aiMissing) {
-    const key = item.decisionKey;
+    const key = canonicalMissingKey(item.decisionKey);
+    const valueKey = String(item.value || '').toLowerCase().trim();
     if (key && (existingKeys.has(key) || confirmedDecisionKeys.has(key))) continue;
+    if (valueKey && existingValues.has(valueKey)) continue;
     if (key) existingKeys.add(key);
-    merged.push(item);
+    if (valueKey) existingValues.add(valueKey);
+    merged.push({ ...item, decisionKey: key || item.decisionKey });
   }
   return merged;
 }
@@ -174,6 +168,7 @@ function buildMeta({
   model,
   attempts,
   latencyMs,
+  aiDurationMs,
   truthGuardStats,
   verificationStats,
   contradictions,
@@ -181,8 +176,11 @@ function buildMeta({
   return {
     engine: 'ai',
     model,
+    groqCalled: true,
     aiAttempted: true,
     aiSucceeded: true,
+    aiDurationMs: typeof aiDurationMs === 'number' ? aiDurationMs : null,
+    fallbackUsed: false,
     fallbackReason: null,
     fallbackAttempts: attempts || [],
     verification: {
@@ -191,16 +189,33 @@ function buildMeta({
       contradictions: (contradictions || []).length,
     },
     truthGuard: truthGuardStats,
+    secondPass: {
+      ran: Boolean(verificationStats?.ran),
+      mode: verificationStats?.mode || 'deterministic-second-pass',
+      checked: verificationStats?.checked ?? 0,
+      passed: verificationStats?.passed ?? 0,
+      flagged: verificationStats?.flagged ?? 0,
+      downgraded: verificationStats?.downgraded ?? 0,
+      duplicatesRemoved: verificationStats?.duplicatesRemoved ?? 0,
+    },
+    // No separate AI verifier call is made; the second pass is deterministic.
     aiSecondPass: false,
+    secondPassRan: Boolean(verificationStats?.ran),
     latencyMs,
     generatedAt: new Date().toISOString(),
   };
 }
 
 /**
- * Runs the hybrid analysis: Groq semantic extraction, strict schema validation,
- * programmatic evidence recalculation, Truth Guard, deterministic reconciliation,
- * second-pass verification, missing-decision analysis, and brief generation.
+ * Runs AI-first analysis: Groq semantic extraction, strict schema validation,
+ * programmatic evidence recalculation, Truth Guard, independent deterministic
+ * second-pass verification, missing-decision/question generation from the
+ * verified AI requirements, and brief generation.
+ *
+ * The AI extraction is the primary (and only) extraction engine on this path.
+ * Rule-based extraction is NOT merged into AI results; it is used only by the
+ * caller's fallback path when Groq is unavailable, times out, or returns an
+ * invalid/empty response.
  *
  * @param {object} params
  * @param {string} params.text
@@ -209,6 +224,7 @@ function buildMeta({
  * @param {string} [params.fallbackModel]
  * @param {number} [params.timeoutMs]
  * @param {AbortSignal} [params.signal]
+ * @param {(stage: string, data?: object) => void} [params.onStage]
  * @returns {Promise<object>}
  */
 export async function analyzeWithAI({
@@ -218,9 +234,24 @@ export async function analyzeWithAI({
   fallbackModel,
   timeoutMs,
   signal,
+  onStage,
 }) {
   const startedAt = Date.now();
+  const emit = (stage, data = {}) => {
+    try {
+      onStage?.(stage, data);
+    } catch {
+      // Stage reporting must never break the analysis pipeline.
+    }
+  };
 
+  emit('groq_started');
+  logger.info('analysis.groq_request_started', {
+    configuredModel: primaryModel || 'auto',
+    textLength: text.length,
+  });
+
+  const aiStartedAt = Date.now();
   const { data, model, attempts } = await structuredCompletionWithFallback({
     apiKey,
     primaryModel,
@@ -235,6 +266,14 @@ export async function analyzeWithAI({
     signal,
     validateResponse: (data) => aiAnalysisSchema.safeParse(data).success,
   });
+  const aiDurationMs = Date.now() - aiStartedAt;
+
+  emit('groq_response_received', { model, aiDurationMs });
+  logger.info('analysis.groq_response_received', {
+    model,
+    aiDurationMs,
+    attempts: attempts?.length || 0,
+  });
 
   const parsed = aiAnalysisSchema.safeParse(data);
   if (!parsed.success) {
@@ -245,35 +284,60 @@ export async function analyzeWithAI({
     );
   }
 
-  const normalized = normalizeAiAnalysis(parsed.data, text);
-
-  // Truth Guard the AI items independently before merging so a rejected AI item
-  // can never displace a valid deterministic item.
-  const aiGuard = runTruthGuard(text, normalized.requirements);
-
-  // Deterministic baseline. Its MISSING items are recomputed later so that AI
-  // confirmations can satisfy a decision.
-  const base = analyzeClientRequest(text);
-  const baseNonMissing = base.requirements.filter((item) => item.status !== 'MISSING');
-
-  const mergedItems = mergeRequirements(aiGuard.items, baseNonMissing);
-
-  // Add AI vague terms only when they do not duplicate an existing vague span.
-  for (const term of normalized.vagueTerms) {
-    const duplicate = mergedItems.some(
-      (item) => item.type === 'Vague Term' && spansOverlap(item, term)
-    );
-    if (!duplicate) mergedItems.push(term);
+  // An extraction with no items at all is a failed AI response, not a valid
+  // empty analysis: fall back instead of returning nothing as a success.
+  const raw = parsed.data;
+  if (
+    (raw.requirements || []).length === 0 &&
+    (raw.excludedRequirements || []).length === 0 &&
+    (raw.responsibilities || []).length === 0 &&
+    (raw.vagueTerms || []).length === 0
+  ) {
+    throw appError(ERROR_CODES.MALFORMED, 'Groq returned an empty extraction.');
   }
 
-  const contradictions = [
-    ...(base.contradictions || []),
+  const normalized = normalizeAiAnalysis(parsed.data, text);
+  emit('ai_parsed');
+  logger.info('analysis.ai_response_parsed', {
+    requirements: normalized.requirements.length,
+    vagueTerms: normalized.vagueTerms.length,
+    excluded: normalized.excluded.length,
+    missingDecisions: normalized.missingDecisions.length,
+  });
+
+  // Truth Guard every AI item (spans already recalculated from the original
+  // text during normalization; model offsets are never trusted).
+  const aiGuard = runTruthGuard(text, normalized.requirements);
+  emit('truth_guard_completed', { ...aiGuard.stats });
+  logger.info('analysis.truth_guard_completed', {
+    checked: aiGuard.stats?.checked ?? 0,
+    passed: aiGuard.stats?.passed ?? 0,
+    downgraded: aiGuard.stats?.downgraded ?? 0,
+  });
+
+  // AI extraction only — no deterministic items are merged in. AI vague terms
+  // are added unless their span is already covered by an AI item.
+  const items = [...aiGuard.items];
+  for (const term of normalized.vagueTerms) {
+    if (!items.some((item) => spansOverlap(item, term))) {
+      items.push(term);
+    }
+  }
+
+  const contradictions = dedupeContradictions([
     ...(aiGuard.contradictions || []),
     ...normalized.contradictions,
-  ];
+  ]);
 
-  const verification = verifyExtractedRequirements(mergedItems, text, {
+  const verification = verifyExtractedRequirements(items, text, {
     contradictions,
+  });
+  emit('second_pass_completed', { ...verification.stats });
+  logger.info('analysis.second_pass_completed', {
+    checked: verification.stats?.checked ?? 0,
+    passed: verification.stats?.passed ?? 0,
+    downgraded: verification.stats?.downgraded ?? 0,
+    duplicatesRemoved: verification.stats?.duplicatesRemoved ?? 0,
   });
 
   const missing = mergeMissingDecisions(
@@ -290,21 +354,14 @@ export async function analyzeWithAI({
     filterAlreadyAnsweredAiQuestions(normalized.aiQuestions, verification.items)
   );
   const checklist = generateDeliverablesChecklist(finalRequirements);
-
-  const combinedTruthGuardStats = {
-    checked: (base.truthGuardStats?.checked || 0) + (aiGuard.stats?.checked || 0),
-    passed: (base.truthGuardStats?.passed || 0) + (aiGuard.stats?.passed || 0),
-    downgraded: (base.truthGuardStats?.downgraded || 0) + (aiGuard.stats?.downgraded || 0),
-    needsReview:
-      (base.truthGuardStats?.needsReview || 0) + (aiGuard.stats?.needsReview || 0),
-    contradictions: contradictions.length,
-  };
+  emit('brief_prepared');
+  logger.info('analysis.brief_prepared', { requirements: finalRequirements.length });
 
   return {
     originalRequest: text,
     requirements: finalRequirements,
-    truthGuardWarnings: [...(base.truthGuardWarnings || []), ...(aiGuard.warnings || [])],
-    truthGuardStats: combinedTruthGuardStats,
+    truthGuardWarnings: aiGuard.warnings || [],
+    truthGuardStats: aiGuard.stats,
     contradictions,
     aiQuestions: normalized.aiQuestions,
     brief,
@@ -314,7 +371,8 @@ export async function analyzeWithAI({
       model,
       attempts,
       latencyMs: Date.now() - startedAt,
-      truthGuardStats: combinedTruthGuardStats,
+      aiDurationMs,
+      truthGuardStats: aiGuard.stats,
       verificationStats: verification.stats,
       contradictions,
     }),
@@ -330,16 +388,32 @@ export async function analyzeWithAI({
  */
 export function buildFallbackAnalysis(text, fallbackReason, attempts = []) {
   const analysis = analyzeClientRequest(text);
+  const groqCalled =
+    attempts.length > 0 ||
+    (fallbackReason !== 'AI_NOT_CONFIGURED' && fallbackReason !== 'LOCAL_RULE_ENGINE');
   return {
     ...analysis,
     meta: {
       ...analysis.meta,
       engine: 'fallback',
-      aiAttempted: attempts.length > 0 || fallbackReason !== 'LOCAL_RULE_ENGINE',
+      groqCalled,
+      aiAttempted: groqCalled,
       aiSucceeded: false,
+      aiDurationMs: null,
+      fallbackUsed: true,
       fallbackReason,
       fallbackAttempts: attempts,
+      secondPass: {
+        ran: false,
+        mode: 'none',
+        checked: 0,
+        passed: 0,
+        flagged: 0,
+        downgraded: 0,
+        duplicatesRemoved: 0,
+      },
       aiSecondPass: false,
+      secondPassRan: false,
       generatedAt: new Date().toISOString(),
     },
   };

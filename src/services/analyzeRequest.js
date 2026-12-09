@@ -103,8 +103,11 @@ export function analyzeClientRequest(rawText) {
     checklist,
     meta: {
       engine: 'fallback',
+      groqCalled: false,
       aiAttempted: false,
       aiSucceeded: false,
+      aiDurationMs: null,
+      fallbackUsed: true,
       fallbackReason: 'LOCAL_RULE_ENGINE',
       verification: {
         mode: 'deterministic',
@@ -113,7 +116,17 @@ export function analyzeClientRequest(rawText) {
         truthGuard: truthGuardResult.stats,
       },
       truthGuard: truthGuardResult.stats,
+      secondPass: {
+        ran: false,
+        mode: 'none',
+        checked: 0,
+        passed: 0,
+        flagged: 0,
+        downgraded: 0,
+        duplicatesRemoved: 0,
+      },
       aiSecondPass: false,
+      secondPassRan: false,
     },
   };
 }

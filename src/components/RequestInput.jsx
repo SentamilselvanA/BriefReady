@@ -69,7 +69,8 @@ export default function RequestInput({
           >
             <span className="inline-flex items-center gap-1.5 text-slate-500 dark:text-slate-400">
               <Lock className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
-              Plain-text only • Never executed as HTML/JS • API keys stay on the server
+              Plain-text only • Never executed as HTML/JS • API keys stay on the server,
+                 The backend may take some time to respond during the initial startup. Please wait for 1–2 minutes for the first response
             </span>
             <span
               className={`font-semibold ${
@@ -100,6 +101,8 @@ export default function RequestInput({
             type="button"
             onClick={onAnalyse}
             disabled={isAnalysing}
+            aria-busy={isAnalysing}
+            aria-disabled={isAnalysing}
             className="brand-cta inline-flex items-center gap-2 rounded-xl px-6 py-2.5 text-sm font-semibold text-white transition focus:outline-none focus-visible:ring-2 focus-visible:ring-fuchsia-600 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60"
           >
             {isAnalysing ? 'Analysing Request...' : 'Analyse Request'}
@@ -109,7 +112,7 @@ export default function RequestInput({
           <button
             type="button"
             onClick={onClear}
-            disabled={!rawInput}
+            disabled={!rawInput || isAnalysing}
             className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-medium text-slate-700 transition hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-fuchsia-600 disabled:cursor-not-allowed disabled:opacity-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
           >
             <Trash2 className="h-4 w-4" aria-hidden="true" />

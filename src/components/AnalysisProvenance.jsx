@@ -14,8 +14,10 @@ const FALLBACK_REASON_LABELS = {
   AI_RATE_LIMITED: 'The AI provider rate limit was reached.',
   AI_TIMEOUT: 'The AI provider timed out.',
   AI_PROVIDER_UNAVAILABLE: 'The AI provider is unavailable.',
-  AI_MALFORMED_RESPONSE: 'The AI provider returned malformed data.',
+  AI_MALFORMED_RESPONSE: 'The AI provider returned malformed or empty data.',
   AI_SCHEMA_MISMATCH: 'The AI provider response did not match the required schema.',
+  AI_MODEL_UNAVAILABLE: 'No eligible Groq model was available for this API key.',
+  AI_MODEL_INCOMPATIBLE: 'The selected Groq model could not produce a compatible response.',
   NETWORK_ERROR: 'The analysis backend could not be reached.',
   CLIENT_TIMEOUT: 'The analysis backend timed out.',
   CLIENT_ABORTED: 'The analysis request was cancelled.',
@@ -38,6 +40,16 @@ export default function AnalysisProvenance({
   const engine = meta?.engine === 'ai' ? 'ai' : 'fallback';
   const verification = meta?.verification || {};
   const truthGuard = meta?.truthGuard || verification.truthGuard || {};
+  const secondPass = meta?.secondPass || {};
+  const secondPassRan =
+    secondPass.ran ??
+    meta?.secondPassRan ??
+    verification.mode === 'deterministic-second-pass' ??
+    false;
+  const secondPassChecked = secondPass.checked ?? verification.checked ?? 0;
+  const secondPassDowngraded = secondPass.downgraded ?? verification.downgraded ?? 0;
+  const secondPassDuplicatesRemoved = secondPass.duplicatesRemoved ?? verification.duplicatesRemoved ?? 0;
+  const groqCalled = meta?.groqCalled ?? engine === 'ai';
   const needsReview = requirements.filter((item) => item.needsReview).length;
   const excluded = requirements.filter((item) => item.status === 'EXCLUDED').length;
   const contradictionsCount = contradictions.length || meta?.verification?.contradictions || 0;
@@ -56,19 +68,28 @@ export default function AnalysisProvenance({
         ) : (
           <span className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-slate-100 px-2.5 py-1 text-xs font-bold text-slate-800 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-200">
             <ServerCog className="h-3.5 w-3.5" aria-hidden="true" />
-            Rule-based fallback
+            RULE-BASED FALLBACK
           </span>
         )}
 
         <span className="inline-flex items-center gap-1.5 rounded-md border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-200">
           <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
-          Truth Guard verified {truthGuard.passed ?? 0} item(s)
+          Truth Guard: {truthGuard.checked ?? 0} checked, {truthGuard.passed ?? 0} passed,{' '}
+          {truthGuard.downgraded ?? 0} downgraded
         </span>
 
-        <span className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-medium text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300">
-          <WifiOff className="h-3.5 w-3.5" aria-hidden="true" />
-          AI second-pass verifier not run
-        </span>
+        {secondPassRan ? (
+          <span className="inline-flex items-center gap-1.5 rounded-md border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-200">
+            <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
+            Second-pass verification (deterministic): {secondPassChecked} checked,{' '}
+            {secondPassDowngraded} downgraded
+          </span>
+        ) : (
+          <span className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-medium text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300">
+            <WifiOff className="h-3.5 w-3.5" aria-hidden="true" />
+            Second-pass verification not run (rule-based fallback)
+          </span>
+        )}
 
         {needsReview > 0 && (
           <span className="inline-flex items-center gap-1.5 rounded-md border border-amber-300 bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-900 dark:border-amber-700 dark:bg-amber-950/60 dark:text-amber-200">
@@ -94,15 +115,24 @@ export default function AnalysisProvenance({
       <div className="mt-3 grid gap-2 text-xs text-slate-600 sm:grid-cols-2 dark:text-slate-400">
         <p>
           <strong className="font-semibold text-slate-800 dark:text-slate-200">Verification:</strong>{' '}
-          {verification.mode === 'deterministic-second-pass'
-            ? 'Independent deterministic second pass'
-            : 'Truth Guard evidence verification'}{' '}
-          — {truthGuard.checked ?? 0} checked, {truthGuard.downgraded ?? 0} downgraded.
+          {secondPassRan
+            ? `Independent deterministic second pass — ${secondPassChecked} checked, ${secondPassDowngraded} downgraded, ${secondPassDuplicatesRemoved} duplicate(s) removed. `
+            : ''}
+          Truth Guard evidence verification — {truthGuard.checked ?? 0} checked,{' '}
+          {truthGuard.passed ?? 0} passed, {truthGuard.downgraded ?? 0} downgraded.
+          {engine === 'ai' && !meta?.aiSecondPass
+            ? ' No separate AI verifier call was made.'
+            : ''}
         </p>
         <p>
           <strong className="font-semibold text-slate-800 dark:text-slate-200">Model:</strong>{' '}
-          {engine === 'ai' ? meta?.model || 'Groq model' : 'Not used (fallback)'}
-          {meta?.latencyMs ? ` • ${meta.latencyMs} ms` : ''}
+          {engine === 'ai'
+            ? `${meta?.model || 'Groq model'} (Groq called successfully)`
+            : groqCalled
+              ? 'Groq was attempted but did not complete — not used'
+              : 'Not used (RULE-BASED FALLBACK)'}
+          {typeof meta?.aiDurationMs === 'number' ? ` • AI extraction ${meta.aiDurationMs} ms` : ''}
+          {meta?.latencyMs ? ` • total ${meta.latencyMs} ms` : ''}
         </p>
       </div>
 
@@ -110,8 +140,9 @@ export default function AnalysisProvenance({
         <div className="mt-3 flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:border-amber-800 dark:bg-amber-950/50 dark:text-amber-200">
           <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
           <span>
-            <strong>AI provider unavailable — fallback analysis active.</strong> {reasonLabel(meta?.fallbackReason)}{' '}
-            Truth Guard evidence verification still ran on the rule-based output.
+            <strong>RULE-BASED FALLBACK active — AI semantic extraction did not complete.</strong>{' '}
+            {reasonLabel(meta?.fallbackReason)} Truth Guard evidence verification still ran on the
+            rule-based output. This result was not produced by Groq.
           </span>
           {onRetry && (
             <button

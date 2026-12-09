@@ -36,6 +36,10 @@ const DELIVERABLE_RULES = [
 
 const FEATURE_RULES = [
   {
+    label: 'Product listings',
+    regex: /\b(?:product|item|catalogue|catalog)\s+listings?\b/gi,
+  },
+  {
     label: 'Browse / view items',
     regex: /\b(?:browse|view|explore|inspect)\s+(?:the\s+|all\s+|available\s+)?(?:products?|clothing\s+items?|items?|catalog(?:ue)?|menu(?:\s+items?)?|restaurants?|dishes?|courses?|grades?|marks?|attendance(?:\s+records?)?|orders?|listings?)\b/gi,
   },
@@ -657,5 +661,36 @@ export function extractRequirements(rawText) {
     }
   }
 
-  return combined;
+  // Consolidate generic + specific deliverables for the same product when
+  // they form one noun phrase (e.g. "a modern website for my online clothing
+  // store" must not produce both a generic "Website" and an "Online clothing
+  // store" deliverable). Separately listed deliverables ("a website, an
+  // admin dashboard and a mobile app") are kept — only an immediately
+  // adjacent generic+specific pair is consolidated.
+  const GENERIC_DELIVERABLES = new Set(['website', 'dashboard', 'portal']);
+  const sameNounPhrase = (generic, specific) => {
+    const [first, second] =
+      generic.start <= specific.start ? [generic, specific] : [specific, generic];
+    const gap = rawText.slice(first.end, second.start);
+    if (first === generic) {
+      // "website for my online clothing store" / "website for our clinic"
+      return /^\s+for\s+(?:my|our|the|a|an)\s+$/i.test(gap);
+    }
+    // "online clothing store website" (whitespace-only gap)
+    return /^\s*$/.test(gap);
+  };
+  return combined.filter((item) => {
+    if (item.type !== 'Deliverable' || !GENERIC_DELIVERABLES.has(item.value.toLowerCase())) {
+      return true;
+    }
+    return !combined.some(
+      (other) =>
+        other !== item &&
+        other.type === 'Deliverable' &&
+        other.status === item.status &&
+        !GENERIC_DELIVERABLES.has(other.value.toLowerCase()) &&
+        Math.abs(other.start - item.start) < 80 &&
+        sameNounPhrase(item, other)
+    );
+  });
 }

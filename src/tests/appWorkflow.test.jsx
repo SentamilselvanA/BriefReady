@@ -5,6 +5,10 @@ import App from '../App.jsx';
 
 describe('BriefReady UI Workflow', () => {
   it('shows validation error for empty request and analyses sample request on click', async () => {
+    // No backend in tests: the API client fails fast and App falls back to
+    // the local rule engine (labelled as fallback). Mocking fetch keeps this
+    // deterministic regardless of any local frontend .env base URL.
+    global.fetch = vi.fn().mockRejectedValue(new TypeError('Failed to fetch'));
     const user = userEvent.setup();
     render(<App />);
 
@@ -21,9 +25,9 @@ describe('BriefReady UI Workflow', () => {
       })
     );
 
-    // Original request preserved verbatim
+    // Original request preserved verbatim (async analysis: wait for it)
     expect(
-      screen.getByLabelText(/Original client request with clickable evidence highlights/i)
+      await screen.findByLabelText(/Original client request with clickable evidence highlights/i)
     ).toHaveTextContent('Build a modern website quickly.');
 
     // Confirmed, Unclear, and Missing classifications are shown

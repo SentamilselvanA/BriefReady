@@ -14,7 +14,7 @@ import { runTruthGuard } from './services/truthGuard.js';
 import { generateProjectBrief } from './services/briefGenerator.js';
 import { generateClientQuestions } from './services/questionGenerator.js';
 import { processClientReply } from './services/replyProcessor.js';
-import { requestAnalysis, requestReplyAnalysis } from './services/apiClient.js';
+import { requestAnalysisStream, requestReplyAnalysis } from './services/apiClient.js';
 
 function getInitialTheme() {
   try {
@@ -45,8 +45,10 @@ export default function App() {
   const [replyMeta, setReplyMeta] = useState(null);
   const [analysisError, setAnalysisError] = useState(null);
   const [isReplying, setIsReplying] = useState(false);
+  const [analysisStage, setAnalysisStage] = useState(null);
   const abortRef = useRef(null);
   const analysisSeq = useRef(0);
+  const analysisInFlightRef = useRef(0);
 
   useEffect(() => {
     const root = document.documentElement;
@@ -111,6 +113,20 @@ export default function App() {
     }
   };
 
+  const clearAnalysisState = () => {
+    setOriginalRequest('');
+    setRequirements([]);
+    setTruthGuardWarnings([]);
+    setContradictions([]);
+    setAnalysisMeta(null);
+    setBriefEdits({});
+    setChecklist([]);
+    setChangeHistory([]);
+    setLastReplySummary(null);
+    setReplyMeta(null);
+    setHasAnalysis(false);
+  };
+
   const runAnalysis = async (textToAnalyze) => {
     const validation = validateRequestInput(textToAnalyze);
     if (!validation.valid) {
@@ -120,37 +136,87 @@ export default function App() {
 
     setValidationError(null);
     setAnalysisError(null);
+    // Never show partial or stale results as the completed analysis: clear
+    // any previous result before the new pipeline starts.
+    clearAnalysisState();
     setIsAnalysing(true);
+    setAnalysisStage('sending');
 
+    // A newer request supersedes an older one: abort it and ignore its result.
     abortRef.current?.abort();
     const controller = new AbortController();
     abortRef.current = controller;
     const seq = analysisSeq.current + 1;
     analysisSeq.current = seq;
+    analysisInFlightRef.current = seq;
 
     let result;
     try {
-      result = await requestAnalysis(textToAnalyze, { signal: controller.signal });
+      result = await requestAnalysisStream(textToAnalyze, {
+        signal: controller.signal,
+        onProgress: (stage) => {
+          if (seq === analysisSeq.current && stage) {
+            setAnalysisStage(stage);
+          }
+        },
+      });
     } catch (error) {
       if (error?.code === 'CLIENT_ABORTED') {
+        // Superseded requests are ignored (the newer one owns the UI state);
+        // an abort of the current request must not leave loading stuck.
+        if (seq === analysisSeq.current) {
+          setIsAnalysing(false);
+          setAnalysisStage(null);
+          analysisInFlightRef.current = 0;
+        }
         return;
       }
-      // Backend or AI failure: run the deterministic engine locally so the user
-      // always receives a verified analysis. Provenance is recorded honestly.
+      if (seq !== analysisSeq.current) {
+        return;
+      }
+
+      // Client-side/validation failures (4xx) are real errors: show them and
+      // do not fabricate a result.
+      if (typeof error?.status === 'number' && error.status >= 400 && error.status < 500) {
+        setAnalysisError(error.message || 'The analysis request was rejected by the server.');
+        setIsAnalysing(false);
+        setAnalysisStage(null);
+        if (analysisInFlightRef.current === seq) analysisInFlightRef.current = 0;
+        return;
+      }
+
+      // Backend unreachable / timed out / invalid response: the designated
+      // fallback is the local rule engine, clearly labelled as such (never
+      // presented as AI output), with the failure reason shown.
+      setAnalysisStage('fallback_started');
       const fallback = analyzeClientRequest(textToAnalyze);
       result = {
         ...fallback,
         meta: {
           ...fallback.meta,
+          engine: 'fallback',
+          groqCalled: false,
+          aiSucceeded: false,
+          aiDurationMs: null,
+          fallbackUsed: true,
           fallbackReason: error?.code || 'NETWORK_ERROR',
           fallbackAttempts: [],
+          secondPass: {
+            ran: false,
+            mode: 'none',
+            checked: 0,
+            passed: 0,
+            flagged: 0,
+            downgraded: 0,
+            duplicatesRemoved: 0,
+          },
+          aiSecondPass: false,
+          secondPassRan: false,
         },
       };
-      if (seq === analysisSeq.current) {
-        setAnalysisError(
-          error?.message || 'AI analysis was unavailable, so rule-based analysis was used.'
-        );
-      }
+      setAnalysisError(
+        error?.message || 'AI analysis was unavailable, so rule-based analysis was used.'
+      );
     }
 
     if (seq !== analysisSeq.current) return;
@@ -167,9 +233,14 @@ export default function App() {
     setReplyMeta(null);
     setHasAnalysis(true);
     setIsAnalysing(false);
+    setAnalysisStage(null);
+    if (analysisInFlightRef.current === seq) analysisInFlightRef.current = 0;
   };
 
   const handleAnalyse = () => {
+    // Prevent duplicate requests while one is already running (the button is
+    // also disabled; this guards programmatic double-invocation).
+    if (analysisInFlightRef.current) return;
     void runAnalysis(rawInput);
   };
 
@@ -205,6 +276,8 @@ export default function App() {
     setLastReplySummary(null);
     setHasAnalysis(false);
     setIsAnalysing(false);
+    setAnalysisStage(null);
+    analysisInFlightRef.current = 0;
     setIsReplying(false);
   };
 
@@ -417,9 +490,9 @@ export default function App() {
           isAnalysing={isAnalysing}
         />
 
-        {isAnalysing && <AnalysisLoading />}
+        {isAnalysing && <AnalysisLoading stage={analysisStage} />}
 
-        {hasAnalysis ? (
+        {hasAnalysis && !isAnalysing ? (
           <AnalysisDashboard
             originalRequest={originalRequest}
             requirements={requirements}
@@ -446,7 +519,7 @@ export default function App() {
             onDeleteChecklistItem={handleDeleteChecklistItem}
             onProcessReply={handleProcessReply}
           />
-        ) : (
+        ) : !isAnalysing ? (
           <section className="mx-auto max-w-7xl px-4 pb-16 sm:px-6 lg:px-8">
             <div className="soft-card rounded-2xl border border-dashed border-slate-300/80 bg-white/80 p-10 text-center dark:border-slate-800 dark:bg-slate-900/40">
               <p className="text-[11px] font-bold uppercase tracking-[0.15em] text-fuchsia-700 dark:text-fuchsia-400">
@@ -464,7 +537,7 @@ export default function App() {
               </p>
             </div>
           </section>
-        )}
+        ) : null}
       </main>
 
       <Footer />
